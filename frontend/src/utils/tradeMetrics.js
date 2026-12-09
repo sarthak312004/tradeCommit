@@ -40,6 +40,21 @@ export const getTradePnl = (trade) => {
   return (exit - entry) * (isShort(trade) ? -1 : 1) * quantity
 }
 
+/** Net realised P&L tone for one calendar day: open/incomplete trades contribute nothing. */
+export const getDayPnlTone = (trades) => {
+  if (!Array.isArray(trades) || trades.length === 0) return null
+  let netPnl = 0
+  let hasClosedPnl = false
+  for (const trade of trades) {
+    const pnl = getTradePnl(trade)
+    if (pnl === null) continue
+    netPnl += pnl
+    hasClosedPnl = true
+  }
+  if (!hasClosedPnl) return null
+  return netPnl > 0 ? 'positive' : netPnl < 0 ? 'negative' : null
+}
+
 /** Initial risk in currency units (|entry - stop| * quantity). `null` without a usable stop loss. */
 export const getTradeRisk = (trade) => {
   const entry = toNumber(trade.entryPrice ?? trade.entry)

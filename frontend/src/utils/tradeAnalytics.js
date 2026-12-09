@@ -11,6 +11,7 @@ export {
   computeAnalytics,
   dateKeyFromDate,
   getTradePnl,
+  getDayPnlTone,
   getTradeR,
   getTradeRisk,
   isOpenTrade,

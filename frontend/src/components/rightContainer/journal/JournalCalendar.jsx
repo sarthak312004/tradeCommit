@@ -3,7 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from '../../../utils/Icon
 import { addMonths, buildMonthGrid, formatMonthTitle, fromDateKey, getWeekdayLabels, startOfMonth, todayKey } from '../../../utils/calendar'
 import { useIsCompact } from '../../../hooks/useMediaQuery'
 import { focusRing, segmentedGroup } from '../../common/controlStyles'
-import { toDateKey } from '../../../utils/tradeAnalytics'
+import { getDayPnlTone, toDateKey } from '../../../utils/tradeAnalytics'
 
 const MAX_VISIBLE_CHIPS = 3
 
@@ -52,12 +52,16 @@ const dotClass = (trade) => {
 }
 
 /** Phone-sized day: just the number and a few side-coloured dots. The day's trades are listed under the grid. */
-function CompactDayCell({ day, trades, isToday, isSelected, isActive, onPick }) {
-  const surface = isSelected
-    ? 'bg-white shadow-card dark:bg-white/[0.08] dark:shadow-none'
-    : day.inMonth
-      ? 'active:bg-zinc-900/[0.08] dark:active:bg-white/[0.08]'
-      : 'bg-zinc-900/[0.03] dark:bg-white/[0.02]'
+function CompactDayCell({ day, trades, pnlTone, isToday, isSelected, isActive, onPick }) {
+  const surface = pnlTone === 'positive'
+    ? 'bg-emerald-600/[0.07] active:bg-emerald-600/[0.12] dark:bg-emerald-400/[0.08] dark:active:bg-emerald-400/[0.12]'
+    : pnlTone === 'negative'
+      ? 'bg-rose-600/[0.07] active:bg-rose-600/[0.12] dark:bg-rose-400/[0.08] dark:active:bg-rose-400/[0.12]'
+      : isSelected
+        ? 'bg-white shadow-card dark:bg-white/[0.08] dark:shadow-none'
+        : day.inMonth
+          ? 'active:bg-zinc-900/[0.08] dark:active:bg-white/[0.08]'
+          : 'bg-zinc-900/[0.03] dark:bg-white/[0.02]'
   const count = trades.length
 
   return (
@@ -87,7 +91,7 @@ function CompactDayCell({ day, trades, isToday, isSelected, isActive, onPick }) 
   )
 }
 
-function DayCell({ day, trades, isToday, isSelected, isExpanded, onToggleExpand, onCreate, onOpenTrade }) {
+function DayCell({ day, trades, pnlTone, isToday, isSelected, isExpanded, onToggleExpand, onCreate, onOpenTrade }) {
   const visible = isExpanded ? trades : trades.slice(0, MAX_VISIBLE_CHIPS)
   const hiddenCount = trades.length - visible.length
 
@@ -95,11 +99,15 @@ function DayCell({ day, trades, isToday, isSelected, isExpanded, onToggleExpand,
   //   selected      white tile, 2px sky ring, soft shadow
   //   today         number becomes a filled sky badge (so today and selected can be told apart, and can combine)
   //   other month   slightly tinted cell, same text colours (no opacity, so contrast is never reduced)
-  const surface = isSelected
-    ? 'bg-white shadow-card dark:bg-white/[0.08] dark:shadow-none'
-    : day.inMonth
-      ? 'hover:bg-zinc-900/[0.05] dark:hover:bg-white/[0.05]'
-      : 'bg-zinc-900/[0.03] hover:bg-zinc-900/[0.06] dark:bg-white/[0.02] dark:hover:bg-white/[0.05]'
+  const surface = pnlTone === 'positive'
+    ? 'bg-emerald-600/[0.07] hover:bg-emerald-600/[0.11] dark:bg-emerald-400/[0.08] dark:hover:bg-emerald-400/[0.12]'
+    : pnlTone === 'negative'
+      ? 'bg-rose-600/[0.07] hover:bg-rose-600/[0.11] dark:bg-rose-400/[0.08] dark:hover:bg-rose-400/[0.12]'
+      : isSelected
+        ? 'bg-white shadow-card dark:bg-white/[0.08] dark:shadow-none'
+        : day.inMonth
+          ? 'hover:bg-zinc-900/[0.05] dark:hover:bg-white/[0.05]'
+          : 'bg-zinc-900/[0.03] hover:bg-zinc-900/[0.06] dark:bg-white/[0.02] dark:hover:bg-white/[0.05]'
 
   return (
     <div
@@ -173,8 +181,13 @@ function DayCell({ day, trades, isToday, isSelected, isExpanded, onToggleExpand,
  * @param {Function} onCreateForDate (dateKey) => void
  * @param {Function} onOpenTrade     (trade) => void
  */
+const HEATMAP_KEY = 'tradecommit:journal-calendar-heatmap'
+
 function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenTrade, headerHint }) {
   const [month, setMonth] = useState(() => startOfMonth(new Date()))
+  const [heatmapOn, setHeatmapOn] = useState(() => {
+    try { return window.localStorage.getItem(HEATMAP_KEY) === '1' } catch { return false }
+  })
   const [expandedDay, setExpandedDay] = useState(null)
   const isCompact = useIsCompact()
   const [activeDay, setActiveDay] = useState(null) // phones: the day whose trades are listed under the grid
@@ -195,6 +208,24 @@ function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenT
     }
     return map
   }, [trades])
+
+  const pnlByDate = useMemo(() => {
+    if (!heatmapOn) return new Map()
+    const totals = new Map()
+    for (const [key, dayTrades] of tradesByDate.entries()) {
+      const tone = getDayPnlTone(dayTrades)
+      if (tone) totals.set(key, tone)
+    }
+    return totals
+  }, [heatmapOn, tradesByDate])
+
+  const toggleHeatmap = () => {
+    setHeatmapOn((current) => {
+      const next = !current
+      try { window.localStorage.setItem(HEATMAP_KEY, next ? '1' : '0') } catch { /* storage can be unavailable */ }
+      return next
+    })
+  }
 
   const goToMonth = (next) => {
     setExpandedDay(null)
@@ -224,7 +255,21 @@ function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenT
           <h2 aria-live="polite" className="text-lg font-semibold leading-8 tracking-tight text-zinc-900 dark:text-zinc-50">{formatMonthTitle(month)}</h2>
           {headerHint}
         </div>
-        <div role="group" aria-label="Change month" className={segmentedGroup}>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={heatmapOn}
+            title="Tint days by realized P&L"
+            onClick={toggleHeatmap}
+            className="group inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:bg-zinc-100 focus-visible:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100 dark:focus-visible:bg-white/[0.06] dark:focus-visible:text-zinc-100"
+          >
+            <span aria-hidden="true" className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-150 ${heatmapOn ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
+              <span className={`absolute left-0.5 h-2.5 w-2.5 rounded-full shadow-sm transition-transform duration-150 ${heatmapOn ? 'translate-x-2.5 bg-white dark:bg-zinc-900' : 'translate-x-0 bg-white dark:bg-zinc-200'}`} />
+            </span>
+            <span className={heatmapOn ? 'text-zinc-900 dark:text-zinc-100' : ''}>Heatmap</span>
+          </button>
+          <div role="group" aria-label="Change month" className={segmentedGroup}>
           <button type="button" onClick={() => goToMonth(addMonths(month, -1))} aria-label="Previous month" title="Previous month" className={`${navItem} w-9`}>
             <ChevronLeftIcon className="h-4 w-4" />
           </button>
@@ -238,6 +283,7 @@ function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenT
           <button type="button" onClick={() => goToMonth(addMonths(month, 1))} aria-label="Next month" title="Next month" className={`${navItem} w-9`}>
             <ChevronRightIcon className="h-4 w-4" />
           </button>
+          </div>
         </div>
       </div>
 
@@ -253,6 +299,7 @@ function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenT
               key={day.key}
               day={day}
               trades={tradesByDate.get(day.key) ?? []}
+              pnlTone={pnlByDate.get(day.key) ?? null}
               isToday={day.key === today}
               isSelected={day.key === selectedDate}
               isActive={day.key === activeDay}
@@ -263,6 +310,7 @@ function JournalCalendar({ trades, selectedDate = null, onCreateForDate, onOpenT
               key={day.key}
               day={day}
               trades={tradesByDate.get(day.key) ?? []}
+              pnlTone={pnlByDate.get(day.key) ?? null}
               isToday={day.key === today}
               isSelected={day.key === selectedDate}
               isExpanded={expandedDay === day.key}

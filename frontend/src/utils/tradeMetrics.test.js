@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { computeAnalytics, getTradePnl, getTradeR, sampleLevel } from './tradeMetrics.js'
+import { computeAnalytics, getDayPnlTone, getTradePnl, getTradeR, sampleLevel } from './tradeMetrics.js'
 
 let day = 0
 const trade = (over) => {
@@ -30,6 +30,14 @@ test('P&L respects direction and R needs a stop', () => {
   assert.equal(getTradeR({ direction: 'long', entryPrice: 100, exitPrice: 110, quantity: 1 }), null)
   assert.equal(getTradeR({ direction: 'long', entryPrice: 100, exitPrice: 110, quantity: 1, stopLoss: 100 }), null)
   assert.equal(getTradeR({ direction: 'long', entryPrice: 100, exitPrice: 110, quantity: 1, stopLoss: 95 }), 2)
+})
+
+test('calendar day tone uses only net closed P&L', () => {
+  assert.equal(getDayPnlTone([trade({ exitPrice: 110 }), trade({ exitPrice: 105 })]), 'positive')
+  assert.equal(getDayPnlTone([trade({ exitPrice: 90 }), trade({ exitPrice: 95 })]), 'negative')
+  assert.equal(getDayPnlTone([trade({ entryPrice: 100, exitPrice: 100 })]), null)
+  assert.equal(getDayPnlTone([trade({ quantity: 1, exitPrice: undefined })]), null)
+  assert.equal(getDayPnlTone([]), null)
 })
 
 test('open trades are excluded; incomplete trades are reported, not counted', () => {
