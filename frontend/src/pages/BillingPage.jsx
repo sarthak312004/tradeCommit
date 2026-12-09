@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import CancelDialog from '../components/billing/CancelDialog'
 import ScrollFade from '../components/common/ScrollFade'
 import { controlNeutral, focusRing } from '../components/common/controlStyles'
@@ -77,8 +77,13 @@ function UnavailableMark() {
  * - On /billing/success, automatically reconciles with Dodo (POST /billing/sync) in addition to polling status.
  */
 export default function BillingPage() {
-  const { planState, loading } = usePlan()
+  const { planState, planBillingEnabled, loading } = usePlan()
   const location = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!loading && !planBillingEnabled) navigate('/', { replace: true })
+  }, [loading, navigate, planBillingEnabled])
   const justPaid = location.pathname.endsWith('/success')
 
   const urlHints = useMemo(() => {
@@ -99,6 +104,8 @@ export default function BillingPage() {
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const initialSyncDone = useRef(false)
+
+  if (!loading && !planBillingEnabled) return null
 
   const pricing = pricingView(interval, region)
   const unit = UNIT[interval]

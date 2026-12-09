@@ -32,6 +32,9 @@ export const getEnforcementMode = () => {
   return ENFORCEMENT_MODES.includes(mode) ? mode : "off";
 };
 
+// Public UI visibility: pricing and billing controls exist whenever enforcement is active.
+export const isPlanBillingEnabled = () => getEnforcementMode() !== "off";
+
 // Whether plan limits apply to this user at all. Not enforced = Pro entitlements (nothing is taken away).
 const isEnforced = (user) => {
   const mode = getEnforcementMode();

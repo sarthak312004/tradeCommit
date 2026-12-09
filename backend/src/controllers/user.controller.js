@@ -6,6 +6,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { isGoogleAuthConfigured, verifyGoogleCredential } from "../utils/googleAuth.js";
 import { clearAuthCookies, setAuthCookies } from "../utils/authCookies.js";
 import { DEFAULT_HEADER_SCENE } from "../constants/headerBackdrop.js";
+import { isPlanBillingEnabled } from "../utils/entitlements.js";
 
 const normalizeEmail = (email) => (typeof email === "string" ? email.trim().toLowerCase() : "");
 
@@ -29,10 +30,13 @@ export const sendSession = async (res, user, statusCode, message) => {
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
-// GET /api/v1/auth/config  (tells the login page whether to show the Google button)
+// GET /api/v1/auth/config  (public frontend settings; no secrets)
 export const getAuthConfig = asyncHandler(async (req, res) => {
   return res.status(200).json(
-    new ApiResponse(200, { googleClientId: isGoogleAuthConfigured() ? process.env.GOOGLE_CLIENT_ID : null }, "Auth config")
+    new ApiResponse(200, {
+      googleClientId: isGoogleAuthConfigured() ? process.env.GOOGLE_CLIENT_ID : null,
+      planBillingEnabled: isPlanBillingEnabled(),
+    }, "Auth config")
   );
 });
 

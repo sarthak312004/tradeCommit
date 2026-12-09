@@ -11,7 +11,7 @@ import PwaInstallButton from "../components/pwa/PwaInstallButton"
 import { FREE_PLAN_EXCLUDED_FEATURES, FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from "../config/planFeatures"
 import { displayRegion, formatPrice, pricingView, REGION_IN } from "../config/pricing"
 import { useTheme } from "../hooks/useTheme"
-import { authPost, errorText } from "../services/authApi"
+import { authPost, errorText, fetchAuthConfig } from "../services/authApi"
 
 const REDIRECT_AFTER_LOGIN = "/"
 const CURRENT_YEAR = new Date().getFullYear()
@@ -590,6 +590,7 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false)
   const [showForgot, setShowForgot] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
+  const [planBillingEnabled, setPlanBillingEnabled] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [inlineHeight, setInlineHeight] = useState(0)
   const inlineRef = useRef(null)
@@ -607,6 +608,14 @@ export default function AuthPage() {
   }
   const finishLogin = () => { window.dispatchEvent(new Event("auth-state-changed")); navigate(REDIRECT_AFTER_LOGIN) }
   const finishRegistration = () => { window.dispatchEvent(new Event("auth-state-changed")); navigate(REDIRECT_AFTER_LOGIN, { replace: true }) }
+
+  useEffect(() => {
+    let cancelled = false
+    fetchAuthConfig().then((config) => {
+      if (!cancelled) setPlanBillingEnabled(config.planBillingEnabled === true)
+    })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const previousTitle = document.title
@@ -664,7 +673,7 @@ export default function AuthPage() {
             <a href="#features" onClick={scrollToId("features")} className={navLink}>Features</a>
             <a href="#mentor" onClick={scrollToId("mentor")} className={navLink}>AI mentor</a>
             <a href="#planner" onClick={scrollToId("planner")} className={navLink}>Planner</a>
-            <a href="#pricing" onClick={scrollToId("pricing")} className={navLink}>Pricing</a>
+            {planBillingEnabled && <a href="#pricing" onClick={scrollToId("pricing")} className={navLink}>Pricing</a>}
             <a href="#start" onClick={scrollToId("start")} className={navLink}>Start</a>
           </nav>
           <div className="flex items-center gap-1.5 sm:gap-2">
@@ -804,7 +813,7 @@ export default function AuthPage() {
           </div>
         </section>
 
-        <LandingPlansSection onChoosePlan={(plan) => openAuth("register", plan)} />
+        {planBillingEnabled && <LandingPlansSection onChoosePlan={(plan) => openAuth("register", plan)} />}
 
         <section id="start" aria-labelledby="start-title" className="relative scroll-mt-16 border-t border-zinc-200/70 bg-[#e4e2dc] px-5 py-14 sm:px-8 sm:py-20 lg:px-10 dark:border-white/[0.06] dark:bg-[#111]">
           <div className="mx-auto grid max-w-7xl gap-9 sm:gap-12 lg:grid-cols-[1fr_440px] lg:items-start">

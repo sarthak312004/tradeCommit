@@ -11,6 +11,7 @@ export function usePlan() {
   return useMemo(() => {
     const plan = profile?.plan ?? null
     const planState = profile?.planState ?? null
-    return { plan, planState, entitlements, isPro: plan === 'pro', loading: entitlements === null }
+    const planBillingEnabled = profile?.planBillingEnabled === true
+    return { plan, planState, entitlements, planBillingEnabled, isPro: plan === 'pro', loading: entitlements === null }
   }, [profile, entitlements])
 }

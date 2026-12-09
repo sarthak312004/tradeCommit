@@ -30,14 +30,17 @@ export async function authPost(path, body) {
 export const errorText = (error) =>
   error instanceof TypeError ? "Can't reach the server. Check your connection and try again." : error.message
 
-/** Public auth settings (currently just the Google client id, null when Google sign-in is off). */
+/** Public auth and plan billing settings. */
 export async function fetchAuthConfig() {
   try {
     const res = await fetch(`${API_BASE}/config`, { credentials: "include" })
-    if (!res.ok) return { googleClientId: null }
+    if (!res.ok) return { googleClientId: null, planBillingEnabled: false }
     const payload = await res.json()
-    return { googleClientId: payload?.data?.googleClientId ?? null }
+    return {
+      googleClientId: payload?.data?.googleClientId ?? null,
+      planBillingEnabled: payload?.data?.planBillingEnabled === true,
+    }
   } catch {
-    return { googleClientId: null }
+    return { googleClientId: null, planBillingEnabled: false }
   }
 }
