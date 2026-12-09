@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const freeUser = () => ({ createdAt: new Date("2026-01-01") });
-const proUser = () => ({ createdAt: new Date("2026-01-01"), planAccessUntil: new Date(NOW + 30 * DAY) });
+const proUser = () => ({ createdAt: new Date("2026-01-01"), planAccessUntil: new Date("2099-12-31T00:00:00.000Z") });
 const free = () => getEntitlements(freeUser(), NOW);
 const pro = () => getEntitlements(proUser(), NOW);
 // confirmed reviews, oldest first, each `hoursAgo` hours before NOW

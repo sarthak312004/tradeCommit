@@ -12,6 +12,9 @@ import {
   resetPassword,
   sendPasswordResetOtp,
   verifyPasswordResetOtp,
+  sendAccountDeletionOtp,
+  verifyAccountDeletionOtp,
+  deleteAccount,
 } from "../controllers/profile.controller.js";
 import {
   resetForgottenPassword,
@@ -29,8 +32,14 @@ import {
 } from "../controllers/user.controller.js";
 import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { upload } from "../middlewares/multer.middleware.js";
+import { requireTrustedOrigin } from "../middlewares/csrf.middleware.js";
+import { rateLimit } from "../middlewares/rateLimit.middleware.js";
 
 const router = Router()
+const accountByUser = (req) => (req.user?._id ? `account:${req.user._id}` : null)
+const accountOtpLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, refundFailed: true, keyBy: accountByUser, message: "Too many account-deletion code requests. Try again later." })
+const accountVerifyLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, refundFailed: true, keyBy: accountByUser, message: "Too many verification attempts. Try again later." })
+const accountDeleteLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 5, refundFailed: true, keyBy: accountByUser, message: "Too many account-deletion attempts. Try again later." })
 
 router.get("/config", getAuthConfig)
 router.get("/check", verifyJWT, checkAuthStatus)
@@ -64,6 +73,9 @@ router.post("/header-backdrop/image", verifyJWT, upload.single("image"), uploadH
 router.post("/password/send-otp", verifyJWT, sendPasswordResetOtp)
 router.post("/password/verify-otp", verifyJWT, verifyPasswordResetOtp)
 router.post("/password/reset", verifyJWT, resetPassword)
+router.post("/account/send-otp", requireTrustedOrigin, verifyJWT, accountOtpLimiter, sendAccountDeletionOtp)
+router.post("/account/verify-otp", requireTrustedOrigin, verifyJWT, accountVerifyLimiter, verifyAccountDeletionOtp)
+router.post("/account/delete", requireTrustedOrigin, verifyJWT, accountDeleteLimiter, deleteAccount)
 
 
 export { router as userRouter }

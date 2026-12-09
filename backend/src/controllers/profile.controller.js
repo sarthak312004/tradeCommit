@@ -8,6 +8,9 @@ import { sendOtpEmail } from "../utils/mailer.js";
 import { deleteImagesFromCloudinary, uploadOnCloudinary } from "../utils/cloudinary.js";
 import { HEADER_SCENE_IDS, headerBackdropFolder } from "../constants/headerBackdrop.js";
 import { resolveMusicChanges, toMusicPreferences } from "../utils/musicLinks.js";
+import { clearAuthCookies } from "../utils/authCookies.js";
+import { deleteUserAccount } from "../utils/accountDeletion.js";
+import { getDodoClient } from "../utils/dodoClient.js";
 import { getEffectivePlan, getEntitlements, isPlanBillingEnabled, planState } from "../utils/entitlements.js";
 import {
   DEMO_FLYWHEEL_STEPS,
@@ -403,6 +406,122 @@ export const verifyPasswordResetOtp = asyncHandler(async (req, res) => {
   if (accepted.modifiedCount !== 1) throw new ApiError(400, "Invalid or expired code. Request a new one.");
 
   return res.status(200).json(new ApiResponse(200, { resetToken }, "Code verified"));
+});
+
+// ---- Permanent account deletion is email-verified and single-use ----------------
+//   1. POST /auth/account/send-otp       {} -> sends a code to the signed-in user's own email
+//   2. POST /auth/account/verify-otp     { otp } -> returns a short-lived deletionToken
+//   3. POST /auth/account/delete         { deletionToken, confirmation } -> deletes this owner only
+
+export const sendAccountDeletionOtp = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.user._id).select("+accountDeletion");
+  if (!user) throw new ApiError(404, "User not found");
+
+  if (!canSendOtp(user.accountDeletion)) {
+    return res.status(200).json(new ApiResponse(200, {
+      email: user.email,
+      sent: false,
+      retryAfter: retryAfterSeconds(user.accountDeletion),
+    }, "A code was just sent"));
+  }
+
+  const otp = generateOtp();
+  await User.updateOne({ _id: user._id }, { $set: { accountDeletion: buildOtpRecord(otp, user.email) } });
+
+  try {
+    await sendOtpEmail({ to: user.email, name: user.fullname, otp, purpose: "account-deletion" });
+  } catch (error) {
+    await User.updateOne({ _id: user._id }, { $unset: { accountDeletion: 1 } });
+    throw error;
+  }
+
+  return res.status(200).json(new ApiResponse(200, {
+    email: user.email,
+    sent: true,
+    retryAfter: Math.ceil(OTP_RESEND_COOLDOWN_MS / 1000),
+  }, "Account deletion code sent"));
+});
+
+export const verifyAccountDeletionOtp = asyncHandler(async (req, res) => {
+  const raw = req.body?.otp;
+  const code = typeof raw === "string" || typeof raw === "number" ? String(raw).trim() : "";
+  if (!new RegExp(`^\\d{${OTP_LENGTH}}$`).test(code)) {
+    throw new ApiError(400, `Enter the ${OTP_LENGTH}-digit code`);
+  }
+
+  const user = await User.findById(req.user._id).select("+accountDeletion");
+  const record = user?.accountDeletion;
+  if (!record?.hash || record.verifiedAt) {
+    throw new ApiError(400, "Invalid or expired code. Request a new one.");
+  }
+  if (new Date(record.expiresAt).getTime() <= Date.now()) {
+    throw new ApiError(400, "This code has expired. Request a new one.");
+  }
+  if ((record.attempts ?? 0) >= OTP_MAX_ATTEMPTS) {
+    throw new ApiError(429, "Too many incorrect attempts. Request a new code.");
+  }
+  if (!isOtpMatch(code, user.email, record.hash)) {
+    await User.updateOne({ _id: user._id }, { $inc: { "accountDeletion.attempts": 1 } });
+    throw new ApiError(400, "Incorrect code. Please try again.");
+  }
+
+  const deletionToken = generateProofToken();
+  const accepted = await User.updateOne(
+    { _id: user._id, "accountDeletion.hash": record.hash, "accountDeletion.verifiedAt": { $exists: false } },
+    {
+      $set: {
+        "accountDeletion.verifiedAt": new Date(),
+        "accountDeletion.tokenHash": hashProofToken(deletionToken),
+        "accountDeletion.tokenExpiresAt": new Date(Date.now() + RESET_TOKEN_TTL_MS),
+      },
+      $unset: { "accountDeletion.hash": 1 },
+    }
+  );
+  if (accepted.modifiedCount !== 1) throw new ApiError(400, "Invalid or expired code. Request a new one.");
+
+  return res.status(200).json(new ApiResponse(200, { deletionToken }, "Code verified"));
+});
+
+export const deleteAccount = asyncHandler(async (req, res) => {
+  const { deletionToken, confirmation } = req.body ?? {};
+  if (typeof deletionToken !== "string" || !deletionToken) {
+    throw new ApiError(410, "Email verification expired. Request a new code.");
+  }
+  if (confirmation !== "DELETE") {
+    throw new ApiError(400, 'Type DELETE to confirm permanent account deletion');
+  }
+
+  const user = await User.findById(req.user._id).select("+accountDeletion +billingSubscriptionId");
+  const proof = user?.accountDeletion;
+  if (
+    !proof?.verifiedAt ||
+    !proof.tokenHash ||
+    new Date(proof.tokenExpiresAt).getTime() <= Date.now() ||
+    !isProofTokenMatch(deletionToken, proof.tokenHash)
+  ) {
+    throw new ApiError(410, "Email verification expired. Request a new code.");
+  }
+
+  const liveStatuses = new Set(["active", "cancelling", "past_due"]);
+  if (liveStatuses.has(user.planStatus) && user.billingSubscriptionId) {
+    const client = await getDodoClient();
+    if (!client) {
+      throw new ApiError(503, "We could not cancel your subscription safely. Please try again later.");
+    }
+    try {
+      await client.subscriptions.update(user.billingSubscriptionId, { cancel_at_next_billing_date: true });
+    } catch (error) {
+      console.error("Dodo account-deletion cancellation failed:", error?.status ?? error?.name);
+      throw new ApiError(502, "We could not cancel your subscription safely. Please try again.");
+    }
+  }
+
+  const deleted = await deleteUserAccount(req.user._id);
+  if (!deleted) throw new ApiError(404, "User not found");
+
+  return clearAuthCookies(res)
+    .status(200)
+    .json(new ApiResponse(200, null, "Account deleted permanently"));
 });
 
 export const resetPassword = asyncHandler(async (req, res) => {

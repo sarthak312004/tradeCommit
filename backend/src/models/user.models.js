@@ -14,6 +14,18 @@ const otpSchema = new mongoose.Schema(
 )
 
 // Password change by an already logged-in user: code -> proof token -> new password.
+const accountDeletionSchema = new mongoose.Schema(
+    {
+        hash:String,
+        expiresAt:Date,
+        attempts:{ type:Number, default:0 },
+        sentAt:Date,
+        verifiedAt:Date,
+        tokenHash:String,
+        tokenExpiresAt:Date
+    },{ _id:false }
+)
+
 const passwordResetSchema = new mongoose.Schema(
     {
         hash:String,            // HMAC of the emailed code (cleared once accepted)
@@ -143,6 +155,10 @@ const userSchema = new mongoose.Schema(
         },
         passwordReset:{
             type:passwordResetSchema,
+            select:false
+        },
+        accountDeletion:{
+            type:accountDeletionSchema,
             select:false
         },
         // One-time email code used to log in without a password (see loginOtp.controller.js)

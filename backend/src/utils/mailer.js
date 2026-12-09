@@ -19,6 +19,11 @@ const COPY = {
     intro: "Use this code to log in to TradeCommit:",
     footer: "If you didn't try to log in, ignore this email. Your account stays safe unless someone else can read your inbox.",
   },
+  "account-deletion": {
+    subject: (otp) => `${otp} is your TradeCommit account deletion code`,
+    intro: "Use this code to confirm that you want to permanently delete your TradeCommit account:",
+    footer: "If you didn't request account deletion, ignore this email. No account data has been deleted.",
+  },
   "password-reset": {
     subject: (otp) => `${otp} is your TradeCommit password reset code`,
     intro: "Use this code to confirm it's you and change your TradeCommit password:",

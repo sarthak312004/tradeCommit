@@ -172,6 +172,12 @@ const markPasswordSet = async () => {
 }
 
 /** The three password-change steps. Each one resolves to the server's `data` object. */
+export const accountDeletionApi = {
+  sendCode: () => post('/account/send-otp'),
+  verifyCode: (otp) => post('/account/verify-otp', { otp }),
+  deleteAccount: (deletionToken, confirmation) => post('/account/delete', { deletionToken, confirmation }),
+}
+
 export const passwordApi = {
   sendCode: () => post('/password/send-otp'), // { email, sent, retryAfter }
   verifyCode: (otp) => post('/password/verify-otp', { otp }), // { resetToken }

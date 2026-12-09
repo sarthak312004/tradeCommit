@@ -4,9 +4,10 @@ import { useProfile } from '../../hooks/useProfile'
 import { usePwa } from '../../hooks/usePwa'
 import { errorText } from '../../services/authApi'
 import { updateProfile } from '../../services/profileApi'
-import { AtSignIcon, CheckIcon, ChevronDownIcon, CloseIcon, CompassIcon, DownloadIcon, LockIcon, MailIcon, PencilIcon, StarIcon, UserIcon } from '../../utils/Icons.jsx'
+import { AtSignIcon, CheckIcon, ChevronDownIcon, CloseIcon, CompassIcon, DownloadIcon, LockIcon, MailIcon, PencilIcon, StarIcon, TrashIcon, UserIcon } from '../../utils/Icons.jsx'
 import ProfileAvatar from './ProfileAvatar'
 import ResetPasswordDialog from './ResetPasswordDialog'
+import ManageAccountDialog from './ManageAccountDialog'
 import { requestDemoFlywheelReplay } from '../../utils/demoFlywheel'
 import { requestGuideReplay } from '../../utils/onboardingGuide'
 import { focusRing } from './profileStyles'
@@ -135,6 +136,7 @@ function ProfileMenu() {
   const { canOfferInstall, isPromptingInstall, requestInstall } = usePwa()
   const [isOpen, setIsOpen] = useState(false)
   const [isResetOpen, setIsResetOpen] = useState(false)
+  const [isManageAccountOpen, setIsManageAccountOpen] = useState(false)
   const navigate = useNavigate()
   const rootRef = useRef(null)
   const buttonRef = useRef(null)
@@ -158,6 +160,11 @@ function ProfileMenu() {
       document.removeEventListener('keydown', handleKeyDown)
     }
   }, [isOpen])
+
+  const openManageAccount = () => {
+    setIsOpen(false)
+    setIsManageAccountOpen(true)
+  }
 
   const openReset = () => {
     setIsOpen(false)
@@ -299,6 +306,16 @@ function ProfileMenu() {
                 Install app
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={openManageAccount}
+              tabIndex={isOpen ? 0 : -1}
+              className={`mt-1.5 flex h-9 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-zinc-300 text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-white/[0.14] dark:text-zinc-200 dark:hover:bg-white/[0.06] ${focusRing}`}
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+              Manage account
+            </button>
           </>
         ) : error ? (
           <div className="py-2 text-center">
@@ -311,6 +328,10 @@ function ProfileMenu() {
           <p className="py-3 text-center text-xs text-zinc-500">Loading…</p>
         )}
       </div>
+
+      {isManageAccountOpen && profile && (
+        <ManageAccountDialog email={profile.email} onClose={() => setIsManageAccountOpen(false)} />
+      )}
 
       {isResetOpen && profile && (
         <ResetPasswordDialog email={profile.email} hasPassword={profile.hasPassword} onClose={() => setIsResetOpen(false)} />
