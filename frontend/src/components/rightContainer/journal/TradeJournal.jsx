@@ -216,9 +216,9 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
       field.type === 'multiSelect' && String(field.label ?? '').trim().toLowerCase() === normalizedLabel
     ))
   }
-  const saveContextAttributes = async (attributes) => {
+  const saveContextAttributes = async (attributes, applyToExisting = true) => {
     if (!onSaveContext) throw new Error("Could not update this journal's shared tags.")
-    await onSaveContext(journal.id, { ...journalContext, attributes }, { applyToExisting: true, mode: journal.mode })
+    await onSaveContext(journal.id, { ...journalContext, attributes }, { applyToExisting, mode: journal.mode })
   }
   const handleCreateTag = async (fieldKey, label, tag) => {
     const target = findContextTagField(fieldKey, label)
@@ -228,7 +228,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     const nextAttributes = attributes.map((field) => field.key === target.key
       ? { ...field, options: [...(field.options ?? []), tag] }
       : field)
-    await saveContextAttributes(nextAttributes)
+    await saveContextAttributes(nextAttributes, false)
     return true
   }
   const handleDeleteTag = async (fieldKey, label, tag) => {
