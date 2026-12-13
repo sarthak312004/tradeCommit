@@ -55,7 +55,7 @@ const normalizeTradeForBackend = (trade) => {
 const normalizeContext = (context) => ({
     strategy: context?.strategy ?? "",
     attributes: Array.isArray(context?.attributes)
-        ? context.attributes.map(({ key, label, type, value }) => ({ key, label, type, value }))
+        ? context.attributes.map(({ key, label, type, value, options }) => ({ key, label, type, value, ...(options ? { options } : {}) }))
         : [],
 })
 

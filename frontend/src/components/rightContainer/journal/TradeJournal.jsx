@@ -207,6 +207,44 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   // new trades start with the journal's default properties, plus any extras from the most recent trade
   const journalContext = journal?.context
   const templateFields = useMemo(() => buildTemplateFields(journalContext, allTrades ?? []), [journalContext, allTrades])
+  const findContextTagField = (fieldKey, label) => {
+    const attributes = journalContext?.attributes ?? []
+    const keyMatch = attributes.find((field) => field.key === fieldKey && field.type === 'multiSelect')
+    if (keyMatch) return keyMatch
+    const normalizedLabel = String(label ?? '').trim().toLowerCase()
+    return attributes.find((field) => (
+      field.type === 'multiSelect' && String(field.label ?? '').trim().toLowerCase() === normalizedLabel
+    ))
+  }
+  const saveContextAttributes = async (attributes) => {
+    if (!onSaveContext) throw new Error("Could not update this journal's shared tags.")
+    await onSaveContext(journal.id, { ...journalContext, attributes }, { applyToExisting: true, mode: journal.mode })
+  }
+  const handleCreateTag = async (fieldKey, label, tag) => {
+    const target = findContextTagField(fieldKey, label)
+    if (!target) return false
+    if (target.options?.some((option) => option.toLowerCase() === tag.toLowerCase())) return true
+    const attributes = journalContext?.attributes ?? []
+    const nextAttributes = attributes.map((field) => field.key === target.key
+      ? { ...field, options: [...(field.options ?? []), tag] }
+      : field)
+    await saveContextAttributes(nextAttributes)
+    return true
+  }
+  const handleDeleteTag = async (fieldKey, label, tag) => {
+    const attributes = journalContext?.attributes ?? []
+    const target = findContextTagField(fieldKey, label)
+    if (!target?.options?.includes(tag)) return false
+    const nextAttributes = attributes.map((field) => field.key === target.key
+      ? {
+          ...field,
+          options: (field.options ?? []).filter((option) => option !== tag),
+          value: (Array.isArray(field.value) ? field.value : []).filter((value) => value !== tag)
+        }
+      : field)
+    await saveContextAttributes(nextAttributes)
+    return true
+  }
 
   // the details (max 3) a trade chip shows when hovered: edited with the pencil on the chip, remembered in this browser
   const [cardFieldIds, setCardFieldIds] = useTradeCardFields()
@@ -530,6 +568,8 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
             initialTrade={editingTrade}
             initialDate={newTradeDate}
             onSubmit={handleSubmitTrade}
+            onCreateTag={handleCreateTag}
+            onDeleteTag={handleDeleteTag}
             onClose={handleCloseForm}
             onUploadImage={(file) => onUploadTradeImage(journal.id, file)}
           />

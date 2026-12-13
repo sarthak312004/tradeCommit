@@ -35,7 +35,7 @@ const serializeTrade = (trade) => {
     analysis: trade.analysis ?? "",
     images: Array.isArray(trade.images) ? trade.images : [],
     customFields: Array.isArray(trade.customFields)
-      ? trade.customFields.map(({ key, label, type, value }) => ({ key, label, type, value }))
+      ? trade.customFields.map(({ key, label, type, value, options }) => ({ key, label, type, value, ...(options ? { options } : {}) }))
       : [],
     status: trade.exitPrice == null ? "Open" : "Closed",
     pnl: trade.exitPrice == null ? "$0" : `$${((trade.exitPrice - trade.entryPrice) * (trade.direction === "short" ? -1 : 1) * quantity).toFixed(2)}`,

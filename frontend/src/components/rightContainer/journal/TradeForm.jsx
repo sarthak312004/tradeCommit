@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { formatMoney, formatR, getTradePnl, getTradeR, toneOf } from '../../../utils/tradeAnalytics'
 import { DEFAULT_CURRENCY } from '../../../utils/currencies'
-import { FIELD_TYPES, MAX_CUSTOM_FIELDS, makeFieldKey, toFormField } from '../../../utils/customFields'
+import { FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_FIELD_OPTIONS, makeFieldKey, toFormField } from '../../../utils/customFields'
 import { MOD_LABEL, useFormShortcuts } from '../../../hooks/useFormShortcuts'
 import { todayKey } from '../../../utils/calendar'
 import { useLivePrice } from '../../../hooks/useLivePrice'
@@ -15,6 +15,8 @@ import { useDrawerMotion } from '../../common/useDrawerMotion'
 import SymbolSuggestions from './SymbolSuggestions'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
 import { readQuickLog, shouldKeepFormOpen, writeQuickLog } from '../../../utils/quickLog'
+import { TrashIcon } from '../../../utils/Icons.jsx'
+import { hoverRevealClass, tagToneClass } from './tagStyles'
 
 const QUICK_LOG_TIP = 'Keep the form open after saving a new trade.'
 
@@ -153,8 +155,119 @@ function Flash({ pulse, children }) {
   )
 }
 
+function MultiSelectField({ fieldKey, label, options, selectedValues, onChange, onOptionsChange, onCreateTag, onDeleteTag }) {
+  const [newOption, setNewOption] = useState('')
+  const [tagActionError, setTagActionError] = useState('')
+  const [isAddingTag, setIsAddingTag] = useState(false)
+  const tags = [...new Set([...(options ?? []), ...(selectedValues ?? [])])]
+
+  const addOption = async () => {
+    const option = newOption.trim().slice(0, 40)
+    if (!option || tags.length >= MAX_FIELD_OPTIONS || tags.some((tag) => tag.toLowerCase() === option.toLowerCase())) return
+    setIsAddingTag(true)
+    setTagActionError('')
+    try {
+      await onCreateTag?.(fieldKey, label, option)
+      onOptionsChange([...(options ?? []), option])
+      setNewOption('')
+    } catch (error) {
+      setTagActionError(error.message || `Could not create ${option}.`)
+    } finally {
+      setIsAddingTag(false)
+    }
+  }
+
+  const deleteOption = async (option) => {
+    setTagActionError('')
+    try {
+      await onDeleteTag?.(fieldKey, label, option)
+      onOptionsChange((options ?? []).filter((item) => item !== option))
+      onChange((selectedValues ?? []).filter((item) => item !== option))
+    } catch (error) {
+      setTagActionError(error.message || `Could not delete ${option}.`)
+    }
+  }
+
+  return (
+    <div className="min-w-0 flex-1 space-y-1.5 py-1">
+      <div className="flex min-h-8 flex-wrap items-center gap-1.5">
+        {(selectedValues ?? []).map((option) => (
+          <span key={option} className={`group/tag inline-flex items-center gap-0.5 rounded-full py-0.5 pl-2.5 pr-1 text-[11px] font-medium ${tagToneClass(option)}`}>
+            {option}
+            <button
+              type="button"
+              onClick={() => onChange(selectedValues.filter((item) => item !== option))}
+              aria-label={`Remove ${option} from ${label}`}
+              title={`Remove ${option}`}
+              className="flex h-5 w-5 items-center justify-center rounded-full opacity-0 transition-opacity group-hover/tag:opacity-100 group-focus-within/tag:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <Icon name="x" size={11} />
+            </button>
+          </span>
+        ))}
+        {(selectedValues ?? []).length === 0 && <span className="px-2 text-xs text-zinc-500 dark:text-zinc-400">Hover to choose or create tags.</span>}
+      </div>
+      <div className={hoverRevealClass}>
+        <div className="min-h-0 overflow-hidden space-y-1.5">
+          <div aria-label={`${label} available tags`} className="flex flex-wrap gap-1.5">
+            {tags.filter((option) => !(selectedValues ?? []).includes(option)).map((option) => (
+              <span key={option} className={`group/tag inline-flex items-center gap-0.5 rounded-full py-0.5 pl-2.5 pr-1 text-[11px] ${tagToneClass(option)}`}>
+                <button
+                  type="button"
+                  onClick={() => onChange([...(selectedValues ?? []), option])}
+                  className="rounded-full py-1 text-left"
+                >
+                  {option}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteOption(option)}
+                  aria-label={`Delete ${option} tag`}
+                  title={`Delete ${option} tag`}
+                  className="flex h-5 w-5 items-center justify-center rounded-full opacity-0 transition-opacity group-hover/tag:opacity-100 group-focus-within/tag:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <TrashIcon className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+            {tags.length > 0 && tags.every((option) => (selectedValues ?? []).includes(option)) && (
+              <span className="px-2 py-1 text-[11px] text-zinc-500 dark:text-zinc-400">All tags selected</span>
+            )}
+          </div>
+          <div className="flex gap-1.5">
+            <input
+              value={newOption}
+              onChange={(event) => setNewOption(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  addOption()
+                }
+              }}
+              aria-label={`New tag for ${label}`}
+              placeholder="Create a tag"
+              maxLength={40}
+              disabled={tags.length >= MAX_FIELD_OPTIONS || isAddingTag}
+              className={`${inputClass} h-7 flex-1 text-xs`}
+            />
+            <button
+              type="button"
+              onClick={addOption}
+              disabled={!newOption.trim() || tags.length >= MAX_FIELD_OPTIONS || isAddingTag}
+              className="rounded-md px-2 text-[11px] font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-white/[0.07]"
+            >
+              Add tag
+            </button>
+          </div>
+          {tagActionError && <p role="alert" className="text-[11px] text-rose-700 dark:text-rose-300">{tagActionError}</p>}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 //---------------------Main Form-------------
-function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templateFields = [], initialTrade = null, initialDate = null, onSubmit, onClose, onUploadImage, respectReducedMotion = false }) {
+function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templateFields = [], initialTrade = null, initialDate = null, onSubmit, onClose, onUploadImage, onCreateTag, onDeleteTag, respectReducedMotion = false }) {
   const draftKey = `tradecommit:trade-form-draft:${journalId}:${initialTrade?.id ?? 'new'}`
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const analysisDraftRef = useRef(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
@@ -425,7 +538,13 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
     if (customFields.length >= MAX_CUSTOM_FIELDS) return
     const key = makeFieldKey()
     pendingFocusKeyRef.current = key
-    appendCustomField({ key, label: FIELD_TYPES[type].label, type, value: FIELD_TYPES[type].empty })
+    appendCustomField({
+      key,
+      label: FIELD_TYPES[type].label,
+      type,
+      value: type === 'multiSelect' ? [] : FIELD_TYPES[type].empty,
+      options: type === 'multiSelect' ? [] : undefined
+    })
     setAddMenuOpen(false)
   }
 
@@ -512,7 +631,12 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
         key: field.key,
         type: field.type,
         label: String(field.label ?? '').trim() || (FIELD_TYPES[field.type] ?? FIELD_TYPES.text).label,
-        value: field.type === 'checkbox' ? Boolean(field.value) : field.value ?? ''
+        value: field.type === 'checkbox'
+          ? Boolean(field.value)
+          : field.type === 'multiSelect'
+            ? Array.isArray(field.value) ? [...field.value] : []
+            : field.value ?? '',
+        ...(field.type === 'multiSelect' ? { options: field.options ?? [] } : {})
       }))
 
       const payload = {
@@ -869,7 +993,18 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        {field.type === 'checkbox' ? (
+                        {field.type === 'multiSelect' ? (
+                          <MultiSelectField
+                            fieldKey={field.key}
+                            label={live.customFields?.[index]?.label || typeConfig.label}
+                            options={live.customFields?.[index]?.options ?? field.options ?? []}
+                            selectedValues={Array.isArray(live.customFields?.[index]?.value) ? live.customFields[index].value : []}
+                            onChange={(next) => setValue(name, next, { shouldDirty: true, shouldValidate: true })}
+                            onOptionsChange={(next) => setValue(`customFields.${index}.options`, next, { shouldDirty: true })}
+                            onCreateTag={onCreateTag}
+                            onDeleteTag={onDeleteTag}
+                          />
+                        ) : field.type === 'checkbox' ? (
                           <div className="flex h-8 items-center px-2">
                             <input type="checkbox" {...register(name)} aria-label={`${field.label || typeConfig.label} value`} className="h-4 w-4 cursor-pointer rounded accent-zinc-700 dark:accent-zinc-300" />
                           </div>

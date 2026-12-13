@@ -12,18 +12,20 @@ import {
   MinimizeIcon,
   PlusIcon,
   SlidersIcon,
-  TextIcon
+  TextIcon,
+  TrashIcon
 } from '../../../utils/Icons.jsx'
-import { FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_STRATEGY_LENGTH, makeFieldKey, toFormField } from '../../../utils/customFields'
+import { FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_FIELD_OPTIONS, MAX_STRATEGY_LENGTH, makeFieldKey, toFormField } from '../../../utils/customFields'
 import { focusRing } from '../../common/controlStyles'
 import { ghostFooterButton, iconButtonClass } from '../../common/formStyles'
 import { cleanStrategy, richTextLength, strategyToHtml } from '../../../utils/richText'
 import { MOD_LABEL, useFormShortcuts } from '../../../hooks/useFormShortcuts'
 import BasicRichTextEditor from '../../common/BasicRichTextEditor'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
+import { hoverRevealClass, tagToneClass } from './tagStyles'
 
-const TYPE_ICONS = { text: TextIcon, number: HashIcon, date: CalendarIcon, checkbox: CheckSquareIcon }
-const TYPE_HINTS = { text: 'Free text', number: 'Numbers, e.g. 1.5', date: 'A calendar day', checkbox: 'Yes or no' }
+const TYPE_ICONS = { text: TextIcon, number: HashIcon, date: CalendarIcon, checkbox: CheckSquareIcon, multiSelect: CheckSquareIcon }
+const TYPE_HINTS = { text: 'Free text', number: 'Numbers, e.g. 1.5', date: 'A calendar day', checkbox: 'Yes or no', multiSelect: 'Choose multiple tags' }
 
 const SCOPE_OPTIONS = [
   { value: 'all', label: 'All trades', hint: 'Also adds these properties to trades you already logged. Values they already have are kept.' },
@@ -90,7 +92,12 @@ const toPayload = (strategy, attributes) => ({
     key: field.key,
     type: field.type,
     label: String(field.label ?? '').trim() || FIELD_TYPES[field.type].label,
-    value: field.type === 'checkbox' ? Boolean(field.value) : field.value ?? ''
+    value: field.type === 'checkbox'
+      ? Boolean(field.value)
+      : field.type === 'multiSelect'
+        ? Array.isArray(field.value) ? [...field.value] : []
+        : field.value ?? '',
+    ...(field.type === 'multiSelect' ? { options: (Array.isArray(field.options) ? field.options : []).slice(0, MAX_FIELD_OPTIONS) } : {})
   }))
 })
 
@@ -133,13 +140,51 @@ function LengthMeter({ length, max }) {
   )
 }
 
+function AttributeTag({ option, selected, onToggle, onRemove }) {
+  return (
+    <span className={`group/tag inline-flex items-center gap-0.5 rounded-full py-0.5 pl-1 pr-1 text-[11px] ${tagToneClass(option)}`}>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onToggle}
+        className="rounded-full px-1.5 py-0.5 font-medium"
+      >
+        {option}
+      </button>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={selected ? `Remove ${option} from default tags` : `Delete ${option} tag`}
+        title={selected ? `Remove ${option} from default tags` : `Delete ${option} tag`}
+        className="flex h-5 w-5 items-center justify-center rounded-full opacity-0 transition-opacity group-hover/tag:opacity-100 group-focus-within/tag:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-black/5 dark:hover:bg-white/10"
+      >
+        {selected ? <CloseIcon className="h-3 w-3" /> : <TrashIcon className="h-3 w-3" />}
+      </button>
+    </span>
+  )
+}
+
 function AttributeRow({ field, autoFocus, onChange, onRemove }) {
   const TypeIcon = TYPE_ICONS[field.type] ?? TextIcon
   const typeLabel = FIELD_TYPES[field.type].label
   const valueLabel = `${field.label || typeLabel} default value`
+  const [newOption, setNewOption] = useState('')
+  const options = Array.isArray(field.options) ? field.options : []
+
+  const addOption = () => {
+    const option = newOption.trim().slice(0, 40)
+    if (!option || options.length >= MAX_FIELD_OPTIONS || options.some((item) => item.toLowerCase() === option.toLowerCase())) return
+    onChange({ options: [...options, option] })
+    setNewOption('')
+  }
+
+  const toggleDefaultOption = (option) => {
+    const value = Array.isArray(field.value) ? field.value : []
+    onChange({ value: value.includes(option) ? value.filter((item) => item !== option) : [...value, option] })
+  }
 
   return (
-    <div className="group/row grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-0.5 py-1 md:grid-cols-[11.5rem_minmax(0,1fr)_1.75rem]">
+    <div className="group/row grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1 gap-y-0.5 py-1 md:grid-cols-[11.5rem_minmax(0,1fr)_1.75rem]">
       <div className="flex min-w-0 items-center gap-1">
         <span className="flex h-8 w-6 shrink-0 items-center justify-center text-zinc-500 dark:text-zinc-400" title={typeLabel}>
           <TypeIcon className="h-[15px] w-[15px]" />
@@ -157,7 +202,80 @@ function AttributeRow({ field, autoFocus, onChange, onRemove }) {
       </div>
 
       <div className="order-3 col-span-2 min-w-0 pl-7 md:order-none md:col-span-1 md:pl-0">
-        {field.type === 'checkbox' ? (
+        {field.type === 'multiSelect' ? (
+          <div className="space-y-1 py-0.5">
+            <div className="flex items-start gap-2">
+              <span className="w-14 shrink-0 pt-1 text-[11px] text-zinc-500 dark:text-zinc-400">Defaults</span>
+              <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-1">
+                {options.filter((option) => (Array.isArray(field.value) ? field.value : []).includes(option)).map((option) => (
+                  <AttributeTag
+                    key={option}
+                    option={option}
+                    selected
+                    onToggle={() => toggleDefaultOption(option)}
+                    onRemove={() => toggleDefaultOption(option)}
+                  />
+                ))}
+                {(Array.isArray(field.value) ? field.value : []).filter((item) => !options.includes(item)).map((option) => (
+                  <AttributeTag
+                    key={option}
+                    option={option}
+                    selected
+                    onToggle={() => toggleDefaultOption(option)}
+                    onRemove={() => onChange({ value: field.value.filter((item) => item !== option) })}
+                  />
+                ))}
+                {(Array.isArray(field.value) ? field.value : []).length === 0 && (
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">None</span>
+                )}
+              </div>
+            </div>
+            <div className={hoverRevealClass}>
+              <div className="min-h-0 overflow-hidden space-y-1.5 pl-16">
+                <div className="flex flex-wrap gap-1">
+                  {options.filter((option) => !(Array.isArray(field.value) ? field.value : []).includes(option)).map((option) => (
+                    <AttributeTag
+                      key={option}
+                      option={option}
+                      selected={false}
+                      onToggle={() => toggleDefaultOption(option)}
+                      onRemove={() => onChange({
+                        options: options.filter((item) => item !== option),
+                        value: (Array.isArray(field.value) ? field.value : []).filter((item) => item !== option)
+                      })}
+                    />
+                  ))}
+                  {options.length === 0 && <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Create tags for this property.</span>}
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    value={newOption}
+                    onChange={(event) => setNewOption(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault()
+                        addOption()
+                      }
+                    }}
+                    aria-label={`New tag for ${field.label || typeLabel}`}
+                    placeholder="Create a tag"
+                    maxLength={40}
+                    disabled={options.length >= MAX_FIELD_OPTIONS}
+                    className={`${cellClass} flex-1 border border-zinc-200 dark:border-white/[0.1]`}
+                  />
+                  <button
+                    type="button"
+                    onClick={addOption}
+                    disabled={!newOption.trim() || options.length >= MAX_FIELD_OPTIONS}
+                    className="h-8 rounded-md px-2 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-white/[0.07]"
+                  >
+                    Add tag
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : field.type === 'checkbox' ? (
           <label className="flex h-8 items-center px-2">
             <input
               type="checkbox"
@@ -194,7 +312,7 @@ function AttributeRow({ field, autoFocus, onChange, onRemove }) {
   )
 }
 
-/** "Add property" button with a small type menu (Text / Number / Date / Checkbox). */
+/** "Add property" button with a small type menu. */
 function AddPropertyMenu({ disabled, onAdd }) {
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef(null)
@@ -353,7 +471,13 @@ function JournalContextDialog({ journalId, journalName, context, mode = "live", 
     if (attributes.length >= MAX_CUSTOM_FIELDS) return
     const key = makeFieldKey()
     setFocusKey(key)
-    setAttributes((current) => [...current, { key, label: FIELD_TYPES[type].label, type, value: FIELD_TYPES[type].empty }])
+    setAttributes((current) => [...current, {
+      key,
+      label: FIELD_TYPES[type].label,
+      type,
+      value: type === 'multiSelect' ? [] : FIELD_TYPES[type].empty,
+      options: type === 'multiSelect' ? [] : undefined
+    }])
   }
 
   const changeAttribute = (key, patch) => {

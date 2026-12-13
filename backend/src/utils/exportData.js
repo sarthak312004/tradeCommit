@@ -131,6 +131,7 @@ export const buildExportData = ({ journal, trades, range, defaultCurrency = "USD
         label: field.label,
         type: field.type,
         value: field.value ?? null,
+        ...(field.options ? { options: field.options } : {}),
       })),
       loggedAt: trade.createdAt ? new Date(trade.createdAt).toISOString() : "",
     };
@@ -185,7 +186,7 @@ export const buildExportData = ({ journal, trades, range, defaultCurrency = "USD
       currency: journal.currency || defaultCurrency,
       strategy: htmlToText(context.strategy),
       strategyHtml: context.strategy ?? "",
-      defaultProperties: (context.attributes ?? []).map(({ key, label, type, value }) => ({ key, label, type, value: value ?? null })),
+      defaultProperties: (context.attributes ?? []).map(({ key, label, type, value, options }) => ({ key, label, type, value: value ?? null, ...(options ? { options } : {}) })),
     },
     range: { preset: range.preset, label: range.label, from: range.from, to: range.to },
     summary: computeSummary(structured),

@@ -114,7 +114,7 @@ export const commitImport = asyncHandler(async (req, res) => {
 
   // validate everything before saving anything, so a bad row never leaves a half-imported file
   const prepared = journals.map((journal) => {
-    const attributes = (journal.context?.attributes ?? []).map(({ key, label, type, value }) => ({ key, label, type, value }));
+    const attributes = (journal.context?.attributes ?? []).map(({ key, label, type, value, options }) => ({ key, label, type, value, ...(options ? { options } : {}) }));
     const trades = byJournal.get(String(journal._id)).map((raw, index) => sanitizeImportTrade(raw, index, attributes));
     return { journal, attributes, trades };
   });
