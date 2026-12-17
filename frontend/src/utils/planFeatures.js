@@ -11,7 +11,6 @@ export const lockedFeatureBullets = (entitlements) => {
   const add = (id, text) => bullets.push({ id, text })
 
   if (Number.isInteger(entitlements.maxJournals)) add('maxJournals', `More than ${plural(entitlements.maxJournals, 'journal', 'journals')}`)
-  if (Number.isInteger(entitlements.maxPlanners)) add('maxPlanners', `More than ${plural(entitlements.maxPlanners, 'planner', 'planners')}`)
   if (entitlements.analytics === 'basic') add('analytics', 'Every analytics tab, metric and filter')
   if (entitlements.aiRangeReviews === false) add('aiRangeReviews', 'AI mentor reviews for any date range')
   if (entitlements.aiHistory === false) add('aiHistory', 'AI review history')

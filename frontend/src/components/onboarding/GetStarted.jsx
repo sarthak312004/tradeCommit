@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { journalContext, plannerContext } from '../../context/Context'
+import { journalContext } from '../../context/Context'
 import { CalendarIcon, CheckIcon, FileIcon, PlusIcon } from '../../utils/Icons.jsx'
 
 const panel =
@@ -14,14 +14,13 @@ const bigSecondary =
 // Fallback only: the real number comes from the server (progress.target).
 const DEFAULT_TRADE_TARGET = 5
 
-/** "1 of 4 done" strip: create a journal, write strategy context, connect a planner, get AI feedback. Shown while the account is still new. */
-function ProgressChecklist({ hasJournal, hasStrategy, hasLinkedPlanner, mentorProgress }) {
+/** "1 of 3 done" strip: create a journal, write strategy context, get AI feedback. */
+function ProgressChecklist({ hasJournal, hasStrategy, mentorProgress }) {
   const tradeTarget = mentorProgress?.target ?? DEFAULT_TRADE_TARGET
   const tradeCount = Math.min(mentorProgress?.count ?? 0, tradeTarget)
   const steps = [
     { label: 'Create a journal', done: hasJournal },
     { label: 'Write strategy context', done: hasStrategy },
-    { label: 'Connect a planner', done: hasLinkedPlanner, optional: true },
     { label: 'Get AI feedback', done: Boolean(mentorProgress?.completed), note: `${tradeCount} of ${tradeTarget} trades logged` },
   ]
   const doneCount = steps.filter((step) => step.done).length
@@ -67,14 +66,13 @@ function ProgressChecklist({ hasJournal, hasStrategy, hasLinkedPlanner, mentorPr
 
 /**
  * Shown on the journals page while there is no journal to show. The big buttons open the sidebar's own create
- * forms (same form as the "+"), and each button disappears as soon as that thing exists.
+ * form (same form as the "+"), and the button disappears as soon as that thing exists.
  */
 export function EmptyWorkspace({ onCreate }) {
   const { journals, isLoading: journalsLoading } = useContext(journalContext)
-  const { planners, isLoading: plannersLoading } = useContext(plannerContext)
 
   // avoid flashing "create your first journal" at someone whose journals are still on their way
-  if (journalsLoading || plannersLoading) {
+  if (journalsLoading) {
     return <section aria-busy="true" className="h-56 animate-pulse rounded-xl border border-zinc-300 bg-white/60 dark:border-white/[0.10] dark:bg-white/[0.03]" />
   }
 
@@ -87,9 +85,6 @@ export function EmptyWorkspace({ onCreate }) {
       </section>
     )
   }
-
-  const hasPlanner = planners.length > 0
-  const hasLinkedPlanner = planners.some((planner) => planner.linkedJournalId)
 
   return (
     <section className={panel}>
@@ -107,12 +102,6 @@ export function EmptyWorkspace({ onCreate }) {
             <PlusIcon className="h-4 w-4" />
             Create your first journal
           </button>
-          {!hasPlanner && (
-            <button type="button" onClick={() => onCreate('planners')} data-tour="empty-create-planner" className={bigSecondary}>
-              <CalendarIcon className="h-4 w-4" />
-              Create a trade planner
-            </button>
-          )}
         </div>
         <p className="mt-3 text-xs text-zinc-600 dark:text-zinc-400">
           Takes about 10 seconds: just a name and a currency.
@@ -120,7 +109,7 @@ export function EmptyWorkspace({ onCreate }) {
       </div>
 
       <div className="mx-auto max-w-md">
-        <ProgressChecklist hasJournal={false} hasStrategy={false} hasLinkedPlanner={hasLinkedPlanner} />
+        <ProgressChecklist hasJournal={false} hasStrategy={false} />
       </div>
     </section>
   )
@@ -130,11 +119,7 @@ export function EmptyWorkspace({ onCreate }) {
  * Shown inside a journal that has no trades yet (Trades and Analysis tabs). One obvious next step: log a trade.
  * The planner button appears only while the user has no planner.
  */
-export function FirstTradeCard({ journalName, hasStrategy, mentorProgress, onAddTrade, onOpenContext, onCreate }) {
-  const { planners } = useContext(plannerContext)
-  const hasPlanner = planners.length > 0
-  const hasLinkedPlanner = planners.some((planner) => planner.linkedJournalId)
-
+export function FirstTradeCard({ journalName, hasStrategy, mentorProgress, onAddTrade, onPlanToday, onOpenContext }) {
   return (
     <section className={panel}>
       <div className="mx-auto max-w-xl text-center">
@@ -151,12 +136,10 @@ export function FirstTradeCard({ journalName, hasStrategy, mentorProgress, onAdd
             <PlusIcon className="h-4 w-4" />
             Add your first trade
           </button>
-          {!hasPlanner && (
-            <button type="button" onClick={() => onCreate('planners')} className={bigSecondary}>
-              <CalendarIcon className="h-4 w-4" />
-              Create a trade planner
-            </button>
-          )}
+          <button type="button" onClick={onPlanToday} className={bigSecondary}>
+            <CalendarIcon className="h-4 w-4" />
+            Plan today
+          </button>
         </div>
 
         <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-400">
@@ -168,7 +151,7 @@ export function FirstTradeCard({ journalName, hasStrategy, mentorProgress, onAdd
       </div>
 
       <div className="mx-auto max-w-md">
-        <ProgressChecklist hasJournal hasStrategy={Boolean(hasStrategy)} hasLinkedPlanner={hasLinkedPlanner} mentorProgress={mentorProgress} />
+        <ProgressChecklist hasJournal hasStrategy={Boolean(hasStrategy)} mentorProgress={mentorProgress} />
       </div>
     </section>
   )
@@ -179,7 +162,7 @@ export function CalendarNudge({ onAddTrade }) {
   return (
     <div className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-zinc-200 bg-white/80 py-1 pl-2.5 pr-1 text-xs text-zinc-600 shadow-sm dark:border-white/[0.10] dark:bg-white/[0.03] dark:text-zinc-300">
       <CalendarIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-      <span>Click a date to log</span>
+      <span>Click a date to log or plan</span>
       <button
         type="button"
         onClick={onAddTrade}

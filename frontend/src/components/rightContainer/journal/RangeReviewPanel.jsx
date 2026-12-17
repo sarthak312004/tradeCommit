@@ -434,7 +434,7 @@ function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTra
         >
           {locked
             ? lock.message
-            : `Over ${plural(data.days, 'day')}. The mentor checks your trades against your strategy${data.planner?.connected ? ', the plans in your connected planner' : ''} and looks at how your habits changed.`}
+            : `Over ${plural(data.days, 'day')}. The mentor checks your trades against your strategy${data.planning?.plans ? ' and your written plans' : ''}, then looks at how your habits changed.`}
           {!locked && allowance && <span className="mt-3 block text-xs text-zinc-500 dark:text-zinc-400">This uses one review once it is delivered. {allowance}.</span>}
           {error && (
             <span role="alert" className="mt-5 block rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-left text-[13px] leading-6 text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-300">

@@ -6,7 +6,6 @@ import Home from './Home.jsx'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import MainJournal from './pages/MainJournal.jsx'
 import AuthPage from './pages/AuthPage.jsx'
-import LazyPlannerPage from './pages/LazyPlannerPage.jsx'
 import MarketResearchPage from './pages/MarketResearchPage.jsx'
 import OnboardingPage from './pages/OnboardingPage.jsx'
 import BillingPage from './pages/BillingPage.jsx'
@@ -16,7 +15,6 @@ import RefundPolicyPage from './pages/RefundPolicyPage.jsx'
 import CancellationPolicyPage from './pages/CancellationPolicyPage.jsx'
 import ContactPage from './pages/ContactPage.jsx'
 import PwaShell from './components/pwa/PwaShell.jsx'
-import { PlannerContextProvider } from './context/plannerContextProvider.jsx'
 import { Analytics } from '@vercel/analytics/react'
 
 const router = createBrowserRouter([
@@ -66,7 +64,7 @@ const router = createBrowserRouter([
       },
       {
         path:'planner/:plannerId',
-        element:<LazyPlannerPage/>
+        element:<Navigate to='/' replace/>
       },
       {
         path:'market-research',
@@ -90,9 +88,7 @@ const router = createBrowserRouter([
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <JournalContextProvider>
-      <PlannerContextProvider>
-        <RouterProvider router={router}/>
-      </PlannerContextProvider>
+      <RouterProvider router={router}/>
     </JournalContextProvider>
     <PwaShell />
     <Analytics />

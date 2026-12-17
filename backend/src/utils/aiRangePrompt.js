@@ -59,7 +59,7 @@ const weekBreakdown = (rangeTrades, currency) => {
  * Everything the mentor reads for a date range. Returns { prompt, tradeLabels, hasPlanContext } like buildMentorPrompt.
  * `tradeLabels` maps "T3" to a readable name for the most recent MAX_RANGE_DETAILED trades of the range.
  */
-export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, priorTrades, allTradesToDate, planners = [], planEntries = [], plansTruncated = false, lastCommitment = null }) => {
+export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, priorTrades, allTradesToDate, planEntries = [], plansTruncated = false, lastCommitment = null }) => {
   const currency = journal.currency ?? "USD";
   const context = journal.context ?? {};
   const quality = inspectMentorData({ journal, trades: rangeTrades });
@@ -81,8 +81,9 @@ export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, p
   const overall = computeAnalytics(allTradesToDate);
   const evidence = computeWeekEvidence(rangeTrades);
   const labelOf = (trade) => labelByTrade.get(String(trade._id)) ?? null;
-  const leak = computeLeakEvidence(rangeTrades, { planEntries: planners.length ? planEntries : null, labelOf, periodStart: rangeStart, periodEnd: rangeEnd });
-  const leakReport = withReadableTrades(computeLeakReport(rangeTrades, { labelOf, planEntries: planners.length ? planEntries : null, lookedBackfilled: leak.lookedBackfilled, currency }), tradeLabels);
+  const hasPlanContext = planEntries.length > 0;
+  const leak = computeLeakEvidence(rangeTrades, { planEntries: hasPlanContext ? planEntries : null, labelOf, periodStart: rangeStart, periodEnd: rangeEnd });
+  const leakReport = withReadableTrades(computeLeakReport(rangeTrades, { labelOf, planEntries: hasPlanContext ? planEntries : null, lookedBackfilled: leak.lookedBackfilled, currency }), tradeLabels);
   const history = weeklyHistory(allTradesToDate, mondayOf(rangeStart));
   const defaults = (context.attributes ?? []).map((attribute) => `${attribute.label} (${attribute.type})`);
 
@@ -99,7 +100,7 @@ export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, p
     `by direction: ${evidence.byDirection.map((g) => `${g.name} ${g.trades} trades ${money(g.net, currency)} (${g.wins} won)`).join("; ") || "none closed"}`,
     `by instrument: ${evidence.byAsset.map((g) => `${g.name} ${g.trades} trades ${money(g.net, currency)} (${g.wins} won)`).join("; ") || "none closed"}`,
     `closed trades in the whole journal up to the end of this period: ${overall.closedTrades}`,
-    ...leakLines(leak, currency, { hasPlanner: planners.length > 0 }),
+    ...leakLines(leak, currency, { hasPlanContext }),
   ];
 
   const historyLines = history.length
@@ -113,7 +114,7 @@ export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, p
   const comparablePlans = planEntries.filter((entry) =>
     entry.scope === "week" ? planCoversRange(entry, rangeStart, rangeEnd) : entry.date >= firstListed
   );
-  const planSection = buildPlanSection({ planners, planEntries: comparablePlans, shown: detailed, extraTrades: condensed, weekStart: rangeStart, weekEnd: rangeEnd, currency });
+  const planSection = buildPlanSection({ planEntries: comparablePlans, shown: detailed, extraTrades: condensed, weekStart: rangeStart, weekEnd: rangeEnd, currency });
 
   const prompt = [
     `JOURNAL: "${journal.journalName}" | currency ${currency} | mode ${quality.mode}`,
@@ -136,7 +137,7 @@ export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, p
     `=== TRADES OF THIS PERIOD IN FULL DETAIL, oldest first${rangeTrades.length > detailed.length ? ` (the most recent ${detailed.length} of ${rangeTrades.length})` : ""} ===`,
     ...detailed.map((trade, index) => tradeDetail(trade, `T${index + 1}`, currency)),
     "",
-    planSection ? "=== TRADER'S TRADE PLANS vs WHAT WAS EXECUTED (from the planner connected to this journal) ===" : null,
+    planSection ? "=== TRADER'S TRADE PLANS vs WHAT WAS EXECUTED ===" : null,
     planSection ? (plansTruncated ? "(this period holds many plans: only the most recent ones are included)" : null) : null,
     planSection,
     planSection ? "" : null,

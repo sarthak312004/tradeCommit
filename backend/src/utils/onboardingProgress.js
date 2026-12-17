@@ -13,14 +13,12 @@ export const ONBOARDING_ACTION = Object.freeze({
   JOURNAL_CREATED: "journal_created",
   JOURNAL_CONTEXT_SAVED: "journal_context_saved",
   PLAN_CREATED: "plan_created",
-  PLANNER_CONNECTED: "planner_connected",
   TRADE_LOGGED: "trade_logged",
   MENTOR_REVIEW_CREATED: "mentor_review_created",
 });
 
 export const REQUIRED_ONBOARDING_ACTIONS = Object.freeze([
   ONBOARDING_ACTION.PLAN_CREATED,
-  ONBOARDING_ACTION.PLANNER_CONNECTED,
   ONBOARDING_ACTION.JOURNAL_CREATED,
   ONBOARDING_ACTION.JOURNAL_CONTEXT_SAVED,
   ONBOARDING_ACTION.TRADE_LOGGED,
@@ -109,12 +107,10 @@ export const getOnboardingActionsFromFacts = ({
   hasJournal = false,
   hasContext = false,
   hasPlan = false,
-  hasPlannerConnection = false,
   hasTrade = false,
   hasMentorReview = false,
 } = {}) => [
   hasPlan && ONBOARDING_ACTION.PLAN_CREATED,
-  hasPlannerConnection && ONBOARDING_ACTION.PLANNER_CONNECTED,
   hasJournal && ONBOARDING_ACTION.JOURNAL_CREATED,
   hasContext && ONBOARDING_ACTION.JOURNAL_CONTEXT_SAVED,
   hasTrade && ONBOARDING_ACTION.TRADE_LOGGED,
@@ -122,7 +118,7 @@ export const getOnboardingActionsFromFacts = ({
 ].filter(Boolean);
 
 export const reconcileOnboardingActions = async (ownerId) => {
-  const [hasJournal, hasContext, hasPlan, hasPlannerConnection, hasTrade, hasWeeklyReview, hasRangeReview] = await Promise.all([
+  const [hasJournal, hasContext, hasPlan, hasTrade, hasWeeklyReview, hasRangeReview] = await Promise.all([
     Journal.exists({ owner: ownerId }),
     Journal.exists({
       owner: ownerId,
@@ -132,7 +128,6 @@ export const reconcileOnboardingActions = async (ownerId) => {
       ],
     }),
     PlanEntry.exists({ owner: ownerId }),
-    Planner.exists({ owner: ownerId, linkedJournal: { $exists: true, $ne: null } }),
     Trade.exists({ owner: ownerId }),
     AiReview.exists({ owner: ownerId }),
     AiRangeReview.exists({ owner: ownerId }),
@@ -141,7 +136,6 @@ export const reconcileOnboardingActions = async (ownerId) => {
     hasJournal: Boolean(hasJournal),
     hasContext: Boolean(hasContext),
     hasPlan: Boolean(hasPlan),
-    hasPlannerConnection: Boolean(hasPlannerConnection),
     hasTrade: Boolean(hasTrade),
     hasMentorReview: Boolean(hasWeeklyReview || hasRangeReview),
   });
@@ -183,7 +177,7 @@ export const restoreLegacyOnboardingGuide = async (ownerId, { status, step }) =>
   }).select("_id");
   if (!eligibleUser) return null;
 
-  const [hasJournal, hasContext, hasPlan, hasPlannerConnection, hasTrade, hasWeeklyReview, hasRangeReview] = await Promise.all([
+  const [hasJournal, hasContext, hasPlan, hasTrade, hasWeeklyReview, hasRangeReview] = await Promise.all([
     Journal.exists({ owner: ownerId }),
     Journal.exists({
       owner: ownerId,
@@ -193,7 +187,6 @@ export const restoreLegacyOnboardingGuide = async (ownerId, { status, step }) =>
       ],
     }),
     PlanEntry.exists({ owner: ownerId }),
-    Planner.exists({ owner: ownerId, linkedJournal: { $exists: true, $ne: null } }),
     Trade.exists({ owner: ownerId }),
     AiReview.exists({ owner: ownerId }),
     AiRangeReview.exists({ owner: ownerId }),
@@ -202,7 +195,6 @@ export const restoreLegacyOnboardingGuide = async (ownerId, { status, step }) =>
     hasJournal: Boolean(hasJournal),
     hasContext: Boolean(hasContext),
     hasPlan: Boolean(hasPlan),
-    hasPlannerConnection: Boolean(hasPlannerConnection),
     hasTrade: Boolean(hasTrade),
     hasMentorReview: Boolean(hasWeeklyReview || hasRangeReview),
   });

@@ -5,7 +5,6 @@ import { useFocusTimer } from '../../../hooks/useFocusTimer'
 import FocusTimerPanel from './FocusTimerPanel'
 import MusicDialog, { MusicIcon } from './MusicDialog'
 import { SlidersIcon } from '../../../utils/Icons.jsx'
-import { PLANNER_WALKTHROUGH_INTERACTION_EVENT } from '../../../utils/plannerWalkthrough'
 
 const THEMES = [
   { value: 'sage', label: 'Sage', swatch: 'bg-[#8b9b83]' },
@@ -23,7 +22,7 @@ const dockStyles = `
 `
 
 function DeepFocusDock() {
-  const { isEnabled, setIsEnabled, mainHeaderHost, plannerHeaderHost, preferences, isLoaded, loadError, isSaving, saveError, savePreferences, retryLoad } = useDeepFocus()
+  const { isEnabled, setIsEnabled, mainHeaderHost, planHeaderHost, preferences, isLoaded, loadError, isSaving, saveError, savePreferences, retryLoad } = useDeepFocus()
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isMusicOpen, setIsMusicOpen] = useState(false)
   const [isMusicMinimized, setIsMusicMinimized] = useState(false)
@@ -31,9 +30,9 @@ function DeepFocusDock() {
   const musicButtonRef = useRef(null)
   const settingsRef = useRef(null)
   const { reset: resetTimer } = useFocusTimer()
-  const headerHost = plannerHeaderHost ?? mainHeaderHost
-  const isPlannerOpen = Boolean(plannerHeaderHost)
-  const showHeaderControls = isPlannerOpen || isEnabled
+  const headerHost = planHeaderHost ?? mainHeaderHost
+  const isPlanOpen = Boolean(planHeaderHost)
+  const showHeaderControls = isPlanOpen || isEnabled
 
   return (
     <>
@@ -42,7 +41,7 @@ function DeepFocusDock() {
       <div
         className="flex items-center gap-1"
       >
-        {isEnabled && isPlannerOpen && (
+        {isEnabled && isPlanOpen && (
         <div ref={settingsRef} className="relative">
           <button
             type="button"
@@ -107,11 +106,9 @@ function DeepFocusDock() {
         </button>}
 
         <button
-          data-tour="planner-deep-mode"
           type="button"
           onClick={() => {
             setIsEnabled((enabled) => !enabled)
-            window.dispatchEvent(new CustomEvent(PLANNER_WALKTHROUGH_INTERACTION_EVENT, { detail: { step: 'deep-mode' } }))
             if (isEnabled) {
               resetTimer()
               setIsSettingsOpen(false)

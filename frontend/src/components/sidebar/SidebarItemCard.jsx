@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { CheckIcon, CloseIcon, PencilIcon, TrashIcon } from "../../utils/Icons.jsx"
 
 // Generic sidebar row (select / rename / delete-with-confirmation).
-// JournalCard and PlannerCard are thin wrappers that only supply the data and callbacks.
+// JournalCard is a thin wrapper that supplies journal data and callbacks.
 
 // ---- Styles -----------------------------------------------------------------
 

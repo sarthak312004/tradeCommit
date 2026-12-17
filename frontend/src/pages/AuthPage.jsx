@@ -169,7 +169,7 @@ function CalendarPreview() {
     <div className="tc-calendar-card w-full max-w-md justify-self-center self-center lg:max-w-none">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium">{monthLabel}</span>
-        <span className="text-[10px] uppercase tracking-[.16em] text-zinc-400">trade planner</span>
+        <span className="text-[10px] uppercase tracking-[.16em] text-zinc-400">journal calendar</span>
       </div>
 
       <div className="mt-5 grid grid-cols-7 gap-1 text-center text-[11px] sm:mt-6" role="presentation">
@@ -784,7 +784,7 @@ export default function AuthPage() {
               <div>
                 <p className="tc-eyebrow">Plan before you trade</p>
                 <h2 id="planner-title" className={`${SERIF} max-w-xl text-balance text-[30px] font-medium leading-[1.04] tracking-[-.035em] sm:text-4xl`}>Give every setup a place to become a decision.</h2>
-                <p className="mt-4 max-w-lg text-[15px] leading-6 text-zinc-500 sm:mt-5 dark:text-zinc-400">Use dated plans, notes, screenshots, and reviews to turn scattered market thoughts into a repeatable routine. Link a plan to a journal and your weekly review checks the plan against what you executed.</p>
+                <p className="mt-4 max-w-lg text-[15px] leading-6 text-zinc-500 sm:mt-5 dark:text-zinc-400">Create dated plans, notes, and screenshots right in your journal calendar. Your weekly review can compare what you planned with the trades you logged.</p>
                 <button type="button" onClick={() => openAuth("register")} className="tc-text-link mt-5 sm:mt-6">Start planning <Icon name="arrow" size={15} /></button>
               </div>
               <CalendarPreview />
@@ -823,7 +823,7 @@ export default function AuthPage() {
               <p className="mt-4 max-w-md text-[14px] leading-6 text-zinc-500 sm:mt-5 dark:text-zinc-400">Create your account and make this the place where your trading decisions become easier to understand.</p>
               <div className="mt-6 flex flex-wrap gap-2 sm:mt-8">
                 <span className="tc-trust-pill"><Icon name="lock" size={13} /> Secure account</span>
-                <span className="tc-trust-pill"><Icon name="calendar" size={13} /> Trade planner</span>
+                <span className="tc-trust-pill"><Icon name="calendar" size={13} /> Journal calendar plans</span>
                 <span className="tc-trust-pill"><Icon name="sparkles" size={13} /> Weekly AI review</span>
                 <span className="tc-trust-pill"><Icon name="mic" size={13} /> Voice dictation</span>
                 <span className="tc-trust-pill"><Icon name="download" size={13} /> Export anywhere</span>

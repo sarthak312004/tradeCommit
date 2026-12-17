@@ -14,7 +14,6 @@ import { useDeepFocus } from '../../../context/useDeepFocus'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
 import { EMPTY_QUICK, MAX_TITLE, buildQuickPlanHtml, deriveTitle, hasQuickContent, htmlHasText, sanitizeQuick } from '../../../utils/quickPlan'
 import { BLANK_TEMPLATE_ID, getTemplate } from '../../../utils/quickPlanTemplates'
-import { PLANNER_WALKTHROUGH_INTERACTION_EVENT } from '../../../utils/plannerWalkthrough'
 
 // Which writing mode a NEW plan opens in. Remembered per browser; editing an existing plan always uses the full editor.
 const MODE_PREF_KEY = 'tradecommit:plan-form-mode'
@@ -65,8 +64,7 @@ const deepModeStyles = `
  * Quick fields are written into the plan's rich-text `content`, so the stored shape is the same in both modes.
  * Editing an existing plan always uses the full editor, exactly as before.
  *
- * @param {string}   plannerName
- * @param {string}   plannerType
+ * @param {string}   journalName
  * @param {object}   [initialEntry]  existing plan when editing
  * @param {string}   [initialDate]   date key preselected for a new plan
  * @param {Function} onSubmit        async ({ title, date, content, images }) => void
@@ -75,7 +73,7 @@ const deepModeStyles = `
  * @param {Function} onUploadImage   (file) => Promise<url>
  * @param {object}   [carryForward]  { rule, planLine, checkpoint } the linked journal's latest mentor review asked the trader to apply
  */
-function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialDate, draftKey, onSubmit, onDelete, onClose, onUploadImage, carryForward = null, guideOverlayActive = false, tourSaveTarget = false, readOnly = false }) {
+function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey, onSubmit, onDelete, onClose, onUploadImage, carryForward = null, guideOverlayActive = false, readOnly = false }) {
   const defaultDate = initialEntry?.date ?? initialDate ?? todayKey()
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const savedValues = savedDraft?.values && typeof savedDraft.values === 'object' ? savedDraft.values : {}
@@ -114,7 +112,7 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [showRestored, setShowRestored] = useState(Boolean(savedDraft))
   const [submitError, setSubmitError] = useState('')
-  const { isEnabled: deepMode, preferences, setPlannerHeaderHost } = useDeepFocus()
+  const { isEnabled: deepMode, preferences, setPlanHeaderHost } = useDeepFocus()
   const isQuick = mode === 'quick' && !initialEntry
 
   // one place that writes the draft, so Quick fields, editor text, title and date are always saved together
@@ -176,7 +174,6 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
 
   // Quick -> full editor: what was typed becomes formatted text at the top of the editor, then the fields reset
   const openFullEditor = () => {
-    window.dispatchEvent(new CustomEvent(PLANNER_WALKTHROUGH_INTERACTION_EVENT, { detail: { step: 'full-editor' } }))
     if (modeRef.current === 'full') return // already there: re-seeding would reset the live editor
     const compiled = buildQuickPlanHtml(quickRef.current)
     const seed = `${compiled}${editorDraftRef.current}`
@@ -194,7 +191,6 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
 
   // full editor -> Quick: only while the editor is empty, because free-form text can't be shown as fields
   const openQuickPlan = () => {
-    window.dispatchEvent(new CustomEvent(PLANNER_WALKTHROUGH_INTERACTION_EVENT, { detail: { step: 'quick-plan' } }))
     if (modeRef.current === 'quick') return
     if (htmlHasText(editorDraftRef.current)) return
     editorDraftRef.current = ''
@@ -293,7 +289,7 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
 
   const breadcrumb = (
     <>
-      {plannerName}
+      {journalName}
       <span className="mx-1.5 opacity-60">/</span>
       {initialEntry ? 'Plan' : 'New plan'}
     </>
@@ -332,7 +328,7 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
       <div className="flex items-center gap-2">
         <ShortcutHint className="mr-2 hidden md:block" />
         <button type="button" onClick={() => drawerRef.current?.close()} className={ghostFooterButton}>Cancel</button>
-        <button type="submit" data-tour={tourSaveTarget ? 'planner-save-plan' : undefined} disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
+        <button type="submit" data-tour="plan-save" disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
           {isBusy ? 'Saving...' : initialEntry ? 'Save plan' : 'Create plan'}
         </button>
       </div>
@@ -344,11 +340,11 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
     <style>{deepModeStyles}</style>
     <FormDrawer
       ref={drawerRef}
-      ariaTitle={`${initialEntry ? 'Edit plan in' : 'New plan in'} ${plannerName}`}
+      ariaTitle={`${initialEntry ? 'Edit plan in' : 'New plan in'} ${journalName}`}
       breadcrumb={breadcrumb}
       deepMode={deepMode}
       deepTheme={preferences.focusTheme}
-      headerExtra={<div ref={setPlannerHeaderHost} className="flex items-center gap-1" />}
+      headerExtra={<div ref={setPlanHeaderHost} className="flex items-center gap-1" />}
       onSubmit={handleSubmit(handleFormSubmit)}
       onClose={handleClose}
       footer={footer}
@@ -387,7 +383,7 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
         <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-1 font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
-          {plannerType}
+          Daily plan
         </span>
         {date && (
           <span className="rounded-md bg-zinc-100 px-2 py-1 font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
@@ -396,8 +392,8 @@ function DailyPlanForm({ plannerName, plannerType, initialEntry = null, initialD
         )}
         {!initialEntry && (
           <div role="group" aria-label="Writing mode" className="ml-auto inline-flex items-center rounded-lg border border-zinc-200 p-0.5 dark:border-white/[0.10]">
-            <button type="button" data-tour="planner-quick-plan" aria-pressed={isQuick} onClick={openQuickPlan} disabled={!isQuick && fullHasText} title={!isQuick && fullHasText ? 'Clear the editor to switch back to Quick plan' : undefined} className={modeButton(isQuick)}>Quick plan</button>
-            <button type="button" data-tour="planner-full-editor" aria-pressed={!isQuick} onClick={openFullEditor} className={modeButton(!isQuick)}>Full editor</button>
+            <button type="button" data-tour="plan-quick-plan" aria-pressed={isQuick} onClick={openQuickPlan} disabled={!isQuick && fullHasText} title={!isQuick && fullHasText ? 'Clear the editor to switch back to Quick plan' : undefined} className={modeButton(isQuick)}>Quick plan</button>
+            <button type="button" data-tour="plan-full-editor" aria-pressed={!isQuick} onClick={openFullEditor} className={modeButton(!isQuick)}>Full editor</button>
           </div>
         )}
       </div>

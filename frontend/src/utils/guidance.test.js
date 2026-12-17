@@ -9,8 +9,8 @@ const activeId = (state) => state.active?.id ?? null
 const DEMO_FLYWHEEL = GUIDES.DEMO_FLYWHEEL
 const ONBOARDING = GUIDES.ONBOARDING
 
-test('only the flywheel demo, main, and first-Planner walkthroughs are requestable', () => {
-  assert.deepEqual(Object.values(GUIDES), ['onboarding:demo-flywheel', 'onboarding:guide', 'planner:walkthrough'])
+test('only the flywheel demo and main onboarding guide are requestable', () => {
+  assert.deepEqual(Object.values(GUIDES), ['onboarding:demo-flywheel', 'onboarding:guide'])
   for (const id of ['tour:main', 'tour:journal', 'tour:planner', 'trading-loop', 'playbook', 'mission-complete']) {
     assert.equal(reduce(initialGuidanceState, ask(id, { trigger: 'user' })), initialGuidanceState)
   }

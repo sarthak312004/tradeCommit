@@ -3,7 +3,6 @@ import { toDateKey } from '../../utils/calendar.js'
 const shiftDays = (date, days) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 
 export const DEMO_JOURNAL_ID = 'demo-journal-swing'
-export const DEMO_PLANNER_ID = 'demo-planner-swing'
 
 export const DEMO_STRATEGY_RULES = Object.freeze([
   '1. Enter only after a 1H or daily candle closes beyond the planned level.',
@@ -258,27 +257,12 @@ export const buildDemoJournal = (baseDate = new Date()) => ({
   mode: 'live',
   currency: 'USD',
   readOnly: false,
-  notes: 'Illustrative swing journal showing how plans, trades, and AI mentor reviews connect.',
+  notes: 'Illustrative swing journal showing pre-trade plans, trades, and AI mentor reviews together.',
   context: {
     strategy: DEMO_STRATEGY_RULES.join('\n'),
     attributes: DEMO_ATTRIBUTES.map((attr) => ({ ...attr, options: [...attr.options] })),
   },
   trades: buildDemoTrades(baseDate),
-})
-
-export const DEMO_PLANNER = Object.freeze({
-  id: DEMO_PLANNER_ID,
-  name: 'Demo: Swing planner',
-  type: 'swing',
-  icon: 'calendar',
-  readOnly: false,
-  linkedJournalId: DEMO_JOURNAL_ID,
-  linkedJournal: Object.freeze({
-    id: DEMO_JOURNAL_ID,
-    name: 'Demo: Swing trades',
-    icon: 'book',
-    currency: 'USD',
-  }),
 })
 
 export const buildDemoPlanEntries = (baseDate = new Date()) => {
@@ -287,7 +271,7 @@ export const buildDemoPlanEntries = (baseDate = new Date()) => {
     {
       _id: 'demo-plan-entry-1',
       id: 'demo-plan-entry-1',
-      planner: DEMO_PLANNER_ID,
+      journalId: DEMO_JOURNAL_ID,
       date: pastDateKey,
       scope: 'day',
       title: 'ACME & NOVA retest plan',

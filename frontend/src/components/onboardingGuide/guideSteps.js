@@ -6,8 +6,8 @@
 //   interactive  true = the highlighted element stays clickable (the user has to use it); false = look, don't touch
 //   primary      'next' | 'create-journal' | 'finish' (what the main button does)
 //
-// The anchors are existing `data-tour` attributes / `data-tour-section` on the real UI, so the guide always points at the
-// actual Planner header, Journals section, journal Context and Add-trade buttons and the AI Mentor orb.
+// The anchors are existing `data-tour` attributes / `data-tour-section` on the real UI, so the guide points at the
+// Journals section, journal Context and Add-trade buttons, and the AI Mentor orb.
 
 import { GUIDE_STEP } from '../../utils/onboardingGuide'
 
@@ -21,13 +21,11 @@ export const GUIDE_STAGES = [
 
 export const GUIDE_STEPS = {
   [GUIDE_STEP.PLANNER]: {
-    target: at('sidebar-planners'),
-    placement: 'right',
-    sidebar: true,
+    target: null,
     interactive: false,
-    title: 'Plan before you trade',
-    body: 'Write down what you’re looking for before the market opens: the setup, the levels that matter, and what would keep you out. A plan turns a trade from a reaction into a decision.',
-    note: 'Planners live here. Create one whenever you’re ready, there’s no rush.',
+    title: 'Plan inside your journal',
+    body: 'Pre-trade plans live in each journal’s calendar, alongside the trades you log. Once your journal is ready, use Plan today or select a date to create a daily or weekly plan.',
+    note: 'Start by creating a journal; you can add a plan from its calendar whenever you’re ready.',
     primary: 'next',
     primaryLabel: 'Continue',
   },

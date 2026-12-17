@@ -20,23 +20,26 @@ import { isRichTextEmpty } from '../../../utils/richText'
 import { buildFieldChoices, collectCustomFieldOptions, resolveCardFields } from '../../../utils/tradeCardFields'
 import { useTradeCardFields } from '../../../hooks/useTradeCardFields'
 import { useTradeView } from '../../../hooks/useTradeView'
+import { useJournalPlans } from '../../../hooks/useJournalPlans'
 import { CalendarIcon, SlidersIcon } from '../../../utils/Icons.jsx'
-import { loadTradeForm, preloadTradeForm, preloadPlanForm } from '../../../utils/formLoaders'
+import { loadPlanForm, loadTradeForm, preloadTradeForm, preloadPlanForm } from '../../../utils/formLoaders'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
 import { savedToastText } from '../../../utils/quickLog'
 import { showToast, updateToast } from '../../../utils/toastStore'
 import { journalContext as JournalStateContext } from '../../../context/Context'
+import { getCarryForward } from '../../../services/aiRangeReviewApi'
+import { todayKey } from '../../../utils/calendar'
+import { weekStartKey } from '../../../utils/quickPlan'
 import DialogSkeleton from '../../common/DialogSkeleton'
 
 // loaded on demand so the first paint ships less JavaScript
 const TradeForm = lazy(loadTradeForm)
+const PlanForm = lazy(loadPlanForm)
 const TradeAnalysis = lazy(() => import('./TradeAnalysis'))
 const JournalContextDialog = lazy(() => import('./JournalContextDialog'))
 const AutoLogDialog = lazy(() => import('./AutoLogDialog'))
 const ExportJournalDialog = lazy(() => import('./ExportJournalDialog'))
 const ImportTradesDialog = lazy(() => import('./import/ImportTradesDialog'))
-// "Plan today": connects/creates the journal's planner and opens the existing plan form over the journal
-const PlanTodayFlow = lazy(() => import('./PlanToday'))
 // the mentor is reachable from every tab, so its code is warmed up when the orb is hovered or focused
 const loadAiMentor = () => import('./AiMentorDialog')
 const AiMentorDialog = lazy(loadAiMentor)
@@ -96,6 +99,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const isReadOnly = journal?.readOnly === true
   const tradeFormStateKey = journal?.id ? `tradecommit:open-trade-form:${journal.id}` : null
   const contextFormStateKey = journal?.id ? `tradecommit:open-context-form:${journal.id}` : null
+  const planFormStateKey = journal?.id ? `tradecommit:open-journal-plan-form:${journal.id}` : null
   const [restoredTradeForm] = useState(() => readFormDraft(tradeFormStateKey))
   const [isFormOpen, setIsFormOpen] = useState(() =>
     Boolean(restoredTradeForm && (!restoredTradeForm.tradeId || journal?.trades?.some((trade) => trade.id === restoredTradeForm.tradeId)))
@@ -108,10 +112,12 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const [newTradeDate, setNewTradeDate] = useState(() => restoredTradeForm?.date ?? null)
   const [range, setRange] = useState(ALL_TIME)
   const [isContextOpen, setIsContextOpen] = useState(() => readFormDraft(contextFormStateKey)?.open === true)
+  const [planFormState, setPlanFormState] = useState(() => readFormDraft(planFormStateKey))
+  const { entries: plans, isLoading: arePlansLoading, error: planError, addEntry, updateEntry, removeEntry, uploadImage } = useJournalPlans(demoConfig ? null : journal?.id)
+  const [carryForward, setCarryForward] = useState(null)
   const [isAutoLogOpen, setIsAutoLogOpen] = useState(false)
   const [isExportOpen, setIsExportOpen] = useState(false)
   const [isImportOpen, setIsImportOpen] = useState(false)
-  const [isPlanTodayOpen, setIsPlanTodayOpen] = useState(false)
   const { profile } = useProfile()
   const [, setGuideStateVersion] = useState(0)
   const importHintKey = journal?.id ? `tradecommit:import-hint:${journal.id}` : null
@@ -182,12 +188,41 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     else clearFormDraft(contextFormStateKey)
   }, [contextFormStateKey, isContextOpen])
 
+  useEffect(() => {
+    if (!planFormState) {
+      clearFormDraft(planFormStateKey)
+      return
+    }
+    writeFormDraft(planFormStateKey, {
+      open: true,
+      entryId: planFormState.entry?.id ?? planFormState.entryId ?? null,
+      date: planFormState.date ?? planFormState.entry?.date ?? null,
+      ...(planFormState.scope === 'week' ? { scope: 'week', sections: planFormState.sections ?? [] } : {}),
+      ...(planFormState.quickSection ? { quickSection: planFormState.quickSection } : {})
+    })
+  }, [planFormStateKey, planFormState])
+
+  useEffect(() => {
+    if (!journal?.id || demoConfig) return undefined
+    let cancelled = false
+    getCarryForward(journal.id)
+      .then((response) => { if (!cancelled) setCarryForward(response?.commitment ?? null) })
+      .catch((error) => {
+        if (!cancelled) console.error('Could not load the mentor carry-forward hint:', error)
+      })
+    return () => { cancelled = true }
+  }, [journal?.id, demoConfig])
+
   // Start loading the form as soon as the journal is mounted, so an immediate first click is ready.
   useEffect(() => {
     preloadTradeForm()
   }, [])
 
   const allTrades = journal?.trades
+  const currentPlan = planFormState?.entry ?? plans.find((entry) => entry.id === planFormState?.entryId) ?? null
+  const planDraftKey = journal?.id
+    ? `tradecommit:plan-form-draft:${journal.id}:${currentPlan?.id ?? planFormState?.entryId ?? 'new'}`
+    : null
   // trades that reached the server (not still saving or failed): drives the unlock progress on the mentor orb
   const savedTradeCount = useMemo(() => (allTrades ?? []).filter((trade) => !trade.syncState).length, [allTrades])
   const { progress: mentorProgress, celebrate: celebrateMentor } = useMentorProgress(savedTradeCount, demoConfig?.mentorProgress ?? null)
@@ -280,6 +315,61 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     setIsFormOpen(false)
   }
 
+  const handleOpenPlanEntry = (entry, options = {}) => {
+    if (isReadOnly || entry.syncState) return
+    const next = {
+      entry,
+      entryId: entry.id,
+      date: entry.date,
+      ...(options.quickSection ? { quickSection: options.quickSection } : {})
+    }
+    writeFormDraft(planFormStateKey, {
+      open: true,
+      entryId: entry.id,
+      date: entry.date,
+      ...(options.quickSection ? { quickSection: options.quickSection } : {})
+    })
+    setPlanFormState(next)
+  }
+
+  const handleCreatePlan = (date = todayKey(), options = {}) => {
+    if (isReadOnly || !journal?.id || isJournalPending) return
+    const next = {
+      date,
+      ...(options.scope === 'week' ? { scope: 'week', sections: options.sections ?? [] } : {}),
+      ...(options.quickSection ? { quickSection: options.quickSection } : {})
+    }
+    writeFormDraft(planFormStateKey, { open: true, ...next })
+    setPlanFormState(next)
+  }
+
+  const handlePlanWeek = (date, options = {}) => {
+    const weekStart = weekStartKey(date)
+    const existing = plans.filter((entry) => entry.scope === 'week' && entry.date === weekStart)
+    if (existing.length > 0) handleOpenPlanEntry(existing[0], options)
+    else handleCreatePlan(weekStart, { ...options, scope: 'week' })
+  }
+
+  const handlePlanToday = () => {
+    if (demoConfig?.onPlanToday) {
+      demoConfig.onPlanToday()
+      return
+    }
+    if (arePlansLoading || planError) return
+    const todaysPlans = plans.filter((entry) => entry.scope !== 'week' && entry.date === todayKey())
+    if (todaysPlans.length > 0) handleOpenPlanEntry(todaysPlans[0])
+    else handleCreatePlan(todayKey())
+  }
+
+  const handleClosePlanForm = () => {
+    clearFormDraft(planDraftKey)
+    clearFormDraft(planFormStateKey)
+    setPlanFormState(null)
+  }
+
+  const handleSubmitPlan = (values, prepare) =>
+    currentPlan ? updateEntry(currentPlan.id, values, prepare) : addEntry(values, prepare)
+
   const handleOpenContext = () => {
     if (isReadOnly) return
     writeFormDraft(contextFormStateKey, { open: true })
@@ -361,9 +451,14 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
   return (
     <section className="pb-20">
+      {planError && (
+        <p role="alert" className="mb-3 text-sm text-rose-600 dark:text-rose-400">
+          {planError}. Refresh the journal to retry loading plans.
+        </p>
+      )}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold tracking-[-0.05em]">{view === 'analysis' ? 'Analysis' : view === 'calendar' ? 'Trade calendar' : 'Recent trades'}</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.05em]">{view === 'analysis' ? 'Analysis' : view === 'calendar' ? 'Journal calendar' : 'Recent trades'}</h2>
           <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">{subtitle}</p>
         </div>
 
@@ -406,12 +501,11 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
           <button
             type="button"
-            onClick={() => setIsPlanTodayOpen(true)}
+            onClick={handlePlanToday}
             onPointerEnter={preloadPlanForm}
             onFocus={preloadPlanForm}
-            // a journal that is still being created has no server id yet, so no planner can be connected to it
-            disabled={isJournalPending}
-            title={isJournalPending ? 'Available once this journal has finished saving' : "Write today's trading plan"}
+            disabled={isJournalPending || isReadOnly || arePlansLoading || Boolean(planError)}
+            title={planError ? 'Could not load plans. Refresh the journal to retry' : isJournalPending ? 'Available once this journal has finished saving' : isReadOnly ? 'Read-only on Free. Upgrade to edit' : "Write today's trading plan"}
             className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 text-xs font-medium text-zinc-700 shadow-sm transition-colors hover:bg-zinc-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.14] dark:bg-panel dark:text-zinc-200 dark:shadow-none dark:hover:bg-white/[0.06]"
           >
             <CalendarIcon className="h-3.5 w-3.5" />
@@ -502,12 +596,6 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         </Suspense>
       )}
 
-      {isPlanTodayOpen && !isJournalPending && (
-        <Suspense fallback={null}>
-          <PlanTodayFlow journal={journal} onClose={() => setIsPlanTodayOpen(false)} />
-        </Suspense>
-      )}
-
       {effectiveMentorMounted && (
         <Suspense fallback={<DialogSkeleton variant="mentor" />}>
           <AiMentorDialog
@@ -576,6 +664,29 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         </Suspense>
       )}
 
+      {planFormState && !isJournalPending && !arePlansLoading && (!planFormState.entryId || currentPlan) && (
+        <Suspense fallback={null}>
+          <PlanForm
+            key={currentPlan?.id ?? `new-${planFormState.scope === 'week' ? 'week-' : ''}${planFormState.date}`}
+            journalId={journal.id}
+            journalName={journal.name}
+            draftKey={planDraftKey}
+            initialEntry={currentPlan}
+            initialDate={planFormState.date}
+            scope={currentPlan ? undefined : planFormState.scope}
+            initialSections={currentPlan ? undefined : planFormState.sections}
+            quickSection={planFormState.scope === 'week' || currentPlan?.scope === 'week' ? planFormState.quickSection : undefined}
+            onSubmit={handleSubmitPlan}
+            onDelete={currentPlan && !isReadOnly ? () => removeEntry(currentPlan.id) : undefined}
+            readOnly={isReadOnly}
+            onClose={handleClosePlanForm}
+            onUploadImage={uploadImage}
+            carryForward={carryForward}
+            guideOverlayActive={Boolean(demoConfig)}
+          />
+        </Suspense>
+      )}
+
       {isReadOnly && (
         <p role="status" className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
           Read-only on Free. Upgrade to edit
@@ -583,21 +694,31 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
       )}
 
       {view === 'calendar' ? (
-        <JournalCalendar
-          trades={visibleTrades}
-          selectedDate={isFormOpen ? (editingTrade ? toDateKey(editingTrade.date) : newTradeDate) : null}
-          onCreateForDate={handleOpenNewTrade}
-          onOpenTrade={handleOpenEditTrade}
-          headerHint={<CalendarNudge onAddTrade={() => handleOpenNewTrade()} />}
-        />
+        <>
+          {arePlansLoading && <p role="status" className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Loading plans…</p>}
+          <JournalCalendar
+            trades={visibleTrades}
+            plans={plans}
+            isReadOnly={isReadOnly}
+            isPlansLoading={arePlansLoading || Boolean(planError)}
+            selectedDate={isFormOpen ? (editingTrade ? toDateKey(editingTrade.date) : newTradeDate) : planFormState?.date ?? null}
+            onPickDate={() => {}}
+            onCreateTrade={handleOpenNewTrade}
+            onCreatePlan={handleCreatePlan}
+            onPlanWeek={handlePlanWeek}
+            onOpenTrade={handleOpenEditTrade}
+            onOpenPlan={handleOpenPlanEntry}
+            headerHint={<CalendarNudge onAddTrade={() => handleOpenNewTrade()} />}
+          />
+        </>
       ) : journal.trades.length === 0 ? (
         <FirstTradeCard
           journalName={journal.name}
           hasStrategy={hasJournalStrategy}
           mentorProgress={mentorProgress}
           onAddTrade={handleOpenNewTrade}
+          onPlanToday={handlePlanToday}
           onOpenContext={handleOpenContext}
-          onCreate={onOpenCreateForm}
         />
       ) : visibleTrades.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-400/60 bg-white/50 p-10 text-center dark:border-white/[0.14] dark:bg-transparent">
@@ -657,7 +778,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         </div>
       )}
 
-      {mentorProgress?.completed && !mentorProgress.firstFeedbackReceived && !mentorProgress.celebrated && !effectiveMentorOpen && !isFormOpen && !isPlanTodayOpen && (
+      {mentorProgress?.completed && !mentorProgress.firstFeedbackReceived && !mentorProgress.celebrated && !effectiveMentorOpen && !isFormOpen && !planFormState && (
         <MentorUnlockBadge
           target={mentorProgress.target}
           onDismiss={celebrateMentor}
@@ -668,7 +789,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         />
       )}
 
-      {!effectiveMentorOpen && !isFormOpen && !isPlanTodayOpen && (
+      {!effectiveMentorOpen && !isFormOpen && !planFormState && (
         <MentorOrb
           onOpen={openMentor}
           onWarm={loadAiMentor}

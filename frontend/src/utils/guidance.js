@@ -13,13 +13,11 @@
 export const GUIDES = Object.freeze({
   DEMO_FLYWHEEL: 'onboarding:demo-flywheel',
   ONBOARDING: 'onboarding:guide',
-  PLANNER_WALKTHROUGH: 'planner:walkthrough',
 })
 
 export const GUIDE_PRIORITY = Object.freeze({
   [GUIDES.DEMO_FLYWHEEL]: 60,
   [GUIDES.ONBOARDING]: 50,
-  [GUIDES.PLANNER_WALKTHROUGH]: 40,
 })
 
 export const initialGuidanceState = Object.freeze({

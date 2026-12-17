@@ -15,7 +15,7 @@ const readDeepFocus = () => {
 export function DeepFocusProvider({ children }) {
   const [isEnabled, setEnabled] = useState(readDeepFocus)
   const [mainHeaderHost, setMainHeaderHost] = useState(null)
-  const [plannerHeaderHost, setPlannerHeaderHost] = useState(null)
+  const [planHeaderHost, setPlanHeaderHost] = useState(null)
   const focusPreferences = useFocusPreferences()
   const setIsEnabled = (next) => {
     setEnabled((current) => {
@@ -29,7 +29,7 @@ export function DeepFocusProvider({ children }) {
     })
   }
   return (
-    <DeepFocusContext.Provider value={{ isEnabled, setIsEnabled, mainHeaderHost, setMainHeaderHost, plannerHeaderHost, setPlannerHeaderHost, ...focusPreferences }}>
+    <DeepFocusContext.Provider value={{ isEnabled, setIsEnabled, mainHeaderHost, setMainHeaderHost, planHeaderHost, setPlanHeaderHost, ...focusPreferences }}>
       {children}
     </DeepFocusContext.Provider>
   )

@@ -223,4 +223,4 @@ export const weekRangeLabel = (startKey) => {
 }
 
 /** localStorage key for a weekly plan's unsaved draft. Never shared with the daily draft key. */
-export const weeklyDraftKey = (plannerId, weekStart) => `tradecommit:plan-form-draft:week:${plannerId}:${weekStart}`
+export const weeklyDraftKey = (journalId, weekStart) => `tradecommit:plan-form-draft:week:${journalId}:${weekStart}`

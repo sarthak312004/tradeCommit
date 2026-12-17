@@ -2,10 +2,7 @@ export const ONBOARDING_WORKFLOW_STAGES = Object.freeze([
   {
     id: 'plan',
     label: 'PLAN',
-    requiredActions: [
-      { id: 'plan_created', label: 'Save a plan' },
-      { id: 'planner_connected', label: 'Connect Planner to a journal' },
-    ],
+    requiredActions: [{ id: 'plan_created', label: 'Save a plan in a journal' }],
   },
   {
     id: 'journal',

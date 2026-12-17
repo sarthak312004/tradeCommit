@@ -1,7 +1,6 @@
 export const FREE_PLAN_FEATURES = [
   "1 Trading Journal",
-  "1 Trading Planner",
-  "Planner–Journal connection",
+  "Unlimited daily & weekly plans",
   "Basic analytics & equity curve",
   "1 AI review per rolling 7 days",
   "AI plan carry-forward",
@@ -17,7 +16,7 @@ export const FREE_PLAN_EXCLUDED_FEATURES = [
 
 export const PRO_PLAN_FEATURES = [
   "Unlimited journals",
-  "Unlimited planners",
+  "Unlimited daily & weekly plans",
   "Advanced analytics & equity curve",
   "AI reviews: 1/day, 3/rolling 7 days",
   "AI Deep Mode",
@@ -25,5 +24,4 @@ export const PRO_PLAN_FEATURES = [
   "Auto-log trades from brokers and charting platforms",
   "Unlimited export history",
   "Higher import limits (existing limits)",
-  "Full planning & journaling workflow",
 ]

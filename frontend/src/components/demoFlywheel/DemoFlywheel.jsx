@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { journalContext, plannerContext } from '../../context/Context'
+import { journalContext } from '../../context/Context'
 import { useGuidance } from '../../hooks/useGuidance'
 import { useIsMobile } from '../../hooks/useMediaQuery'
 import { useProfile } from '../../hooks/useProfile'
@@ -22,14 +22,11 @@ import {
   skipDemoFlywheel,
 } from '../../utils/demoFlywheel'
 import { GUIDES } from '../../utils/guidance'
-import { CalendarIcon, ChevronsLeftIcon, CloseIcon, FileIcon, LogoutIcon, MenuIcon, MessageSquareIcon } from '../../utils/Icons.jsx'
+import { ChevronsLeftIcon, CloseIcon, FileIcon, LogoutIcon, MenuIcon, MessageSquareIcon } from '../../utils/Icons.jsx'
 import { showToast } from '../../utils/toastStore'
 import ScrollFade from '../common/ScrollFade'
 import TradeJournal from '../rightContainer/journal/TradeJournal'
-import PlannerCalendar from '../rightContainer/planner/PlannerCalendar'
-import PlannerJournalLink from '../rightContainer/planner/PlannerJournalLink'
 import JournalCard from '../sidebar/JournalCard'
-import PlannerCard from '../sidebar/PlannerCard'
 import SidebarSection from '../sidebar/SidebarSection'
 import { EASE, FADE_BASE, fade, ghostBtn } from '../sidebar/sidebarStyles'
 import { ThemeSegmented } from '../sidebar/ThemeToggle'
@@ -38,8 +35,8 @@ import {
   buildDemoPlanEntries,
   buildDemoReviewData,
   DEMO_MENTOR_PROGRESS,
-  DEMO_PLANNER,
 } from './demoData'
+import JournalCalendar from '../rightContainer/journal/JournalCalendar'
 import DemoGuidePanel, { DemoHighlight } from './DemoGuidePanel'
 import { DEMO_STEPS } from './demoSteps'
 
@@ -54,10 +51,8 @@ export default function DemoFlywheel() {
   const [version, bump] = useReducer((value) => value + 1, 0)
 
   const [demoJournal, setDemoJournal] = useState(() => buildDemoJournal())
-  const [demoPlanner, setDemoPlanner] = useState(() => ({ ...DEMO_PLANNER }))
   const [demoPlanEntries, setDemoPlanEntries] = useState(() => buildDemoPlanEntries())
   const [demoReviewData] = useState(() => buildDemoReviewData())
-  const [plannerOpenedInStep, setPlannerOpenedInStep] = useState(false)
   const [planFormState, setPlanFormState] = useState(null)
   const [isContextOpen, setIsContextOpen] = useState(false)
   const [mentorOpenedInStep, setMentorOpenedInStep] = useState(false)
@@ -87,12 +82,12 @@ export default function DemoFlywheel() {
   const runnable = isDemoFlywheelRunnable(saved)
   const stepId = runnable && DEMO_STEPS[saved?.step] ? saved.step : runnable ? DEMO_FLYWHEEL_STEP.JOURNAL : null
 
-  const demoView = stepId === DEMO_FLYWHEEL_STEP.PLANNER && plannerOpenedInStep ? 'planner' : 'journal'
+  const demoView = stepId === DEMO_FLYWHEEL_STEP.PLANNER ? 'calendar' : 'journal'
   const effectiveContextOpen = stepId === DEMO_FLYWHEEL_STEP.CONTEXT && isContextOpen
   const effectiveMentorOpen = stepId === DEMO_FLYWHEEL_STEP.NEXT_PLAN || (stepId === DEMO_FLYWHEEL_STEP.AI_MENTOR && mentorOpenedInStep)
 
   useEffect(() => {
-    if (stepId === DEMO_FLYWHEEL_STEP.PLANNER && demoView === 'planner') preloadPlanForm()
+    if (stepId === DEMO_FLYWHEEL_STEP.PLANNER) preloadPlanForm()
   }, [stepId, demoView])
 
   const persistState = useCallback((nextLocalState) => {
@@ -126,10 +121,8 @@ export default function DemoFlywheel() {
     const onReplay = () => {
       if (!username || activeId) return
       setDemoJournal(buildDemoJournal())
-      setDemoPlanner({ ...DEMO_PLANNER })
       setDemoPlanEntries(buildDemoPlanEntries())
       setPlanFormState(null)
-      setPlannerOpenedInStep(false)
       setIsContextOpen(false)
       setMentorOpenedInStep(false)
       persistState(restartDemoFlywheel(username))
@@ -159,12 +152,11 @@ export default function DemoFlywheel() {
         primaryLabel: baseStep.openPrimaryLabel,
       }
     }
-    if (stepId === DEMO_FLYWHEEL_STEP.PLANNER && demoView === 'planner') {
+    if (stepId === DEMO_FLYWHEEL_STEP.PLANNER && demoView === 'calendar') {
       return {
         ...baseStep,
         target: planFormState ? baseStep.formTarget : baseStep.openTarget,
         placement: baseStep.openPlacement,
-        sidebar: baseStep.openSidebar,
         primaryLabel: planFormState ? baseStep.formPrimaryLabel : baseStep.openPrimaryLabel,
         ...(planFormState ? {
           openTitle: baseStep.formTitle,
@@ -178,12 +170,11 @@ export default function DemoFlywheel() {
     return baseStep
   }, [baseStep, stepId, effectiveContextOpen, demoView, planFormState])
 
-  const isOpenState = Boolean(stepId && ((stepId === DEMO_FLYWHEEL_STEP.CONTEXT && effectiveContextOpen) || (stepId === DEMO_FLYWHEEL_STEP.PLANNER && demoView === 'planner')))
+  const isOpenState = Boolean(stepId && ((stepId === DEMO_FLYWHEEL_STEP.CONTEXT && effectiveContextOpen) || (stepId === DEMO_FLYWHEEL_STEP.PLANNER && planFormState)))
   const isMobileNavOpen = Boolean(isMobile && activeStep?.sidebar)
 
   const leaveDemo = useCallback((finalState) => {
     if (username && finalState) persistState(finalState)
-    setPlannerOpenedInStep(false)
     setIsContextOpen(false)
     setMentorOpenedInStep(false)
     release(GUIDES.DEMO_FLYWHEEL)
@@ -201,10 +192,8 @@ export default function DemoFlywheel() {
   const handleReplay = useCallback(() => {
     if (!username) return
     setDemoJournal(buildDemoJournal())
-    setDemoPlanner({ ...DEMO_PLANNER })
     setDemoPlanEntries(buildDemoPlanEntries())
     setPlanFormState(null)
-    setPlannerOpenedInStep(false)
     setIsContextOpen(false)
     setMentorOpenedInStep(false)
     persistState(restartDemoFlywheel(username))
@@ -212,15 +201,20 @@ export default function DemoFlywheel() {
 
   const goToStep = useCallback((nextStep) => {
     if (!username || !nextStep) return
-    setPlannerOpenedInStep(false)
     setPlanFormState(null)
     setIsContextOpen(false)
     setMentorOpenedInStep(false)
     persistState(setDemoFlywheelStep(username, nextStep))
   }, [username, persistState])
 
-  const openDemoPlanForm = useCallback((date, entry = null) => {
-    setPlanFormState({ date, entry })
+  const openDemoPlanForm = useCallback((date, entry = null, options = {}) => {
+    setPlanFormState({
+      date,
+      entry,
+      scope: options.scope ?? entry?.scope ?? 'day',
+      ...(options.sections ? { sections: options.sections } : {}),
+      ...(options.quickSection ? { quickSection: options.quickSection } : {})
+    })
   }, [])
 
   const handleSaveDemoPlan = useCallback(async (values) => {
@@ -230,9 +224,9 @@ export default function DemoFlywheel() {
       ...currentEntry,
       _id: entryId,
       id: entryId,
-      planner: demoPlanner.id,
+      journalId: demoJournal.id,
       date: values.date,
-      scope: currentEntry?.scope ?? 'day',
+      scope: planFormState?.scope ?? currentEntry?.scope ?? 'day',
       title: values.title,
       content: values.content,
       images: values.images ?? [],
@@ -244,7 +238,7 @@ export default function DemoFlywheel() {
     ))
     showToast({ message: 'Saved in demo', tone: 'success' })
     goToStep(DEMO_FLYWHEEL_STEP.AI_MENTOR)
-  }, [demoPlanner.id, goToStep, planFormState])
+  }, [demoJournal.id, goToStep, planFormState])
 
   const handleSaveDemoContext = useCallback(async (nextContext, options) => {
     setDemoJournal((current) => ({
@@ -277,11 +271,9 @@ export default function DemoFlywheel() {
       return
     }
     if (stepId === DEMO_FLYWHEEL_STEP.PLANNER) {
-      if (demoView !== 'planner') {
-        setPlannerOpenedInStep(true)
-      } else if (planFormState) {
-        stageElement?.querySelector('[data-tour="planner-save-plan"]')?.click()
-      } else if (!planFormState) {
+      if (planFormState) {
+        stageElement?.querySelector('[data-tour="plan-save"]')?.click()
+      } else {
         const demoEntry = demoPlanEntries[0]
         openDemoPlanForm(demoEntry?.date ?? todayKeyStr, demoEntry ?? null)
       }
@@ -298,7 +290,7 @@ export default function DemoFlywheel() {
     if (stepId === DEMO_FLYWHEEL_STEP.FINISH) {
       handleFinish()
     }
-  }, [stepId, effectiveContextOpen, demoView, goToStep, handleFinish, openDemoPlanForm, todayKeyStr, planFormState, demoPlanEntries, stageElement])
+  }, [stepId, effectiveContextOpen, goToStep, handleFinish, openDemoPlanForm, todayKeyStr, planFormState, demoPlanEntries, stageElement])
 
   const handleBack = useCallback(() => {
     if (!stepId) return
@@ -364,37 +356,12 @@ export default function DemoFlywheel() {
     refreshJournals: async () => {},
   }), [demoJournal, stepId, goToStep, handleSaveDemoContext])
 
-  const demoPlannerContextValue = useMemo(() => ({
-    planners: [demoPlanner],
-    isLoading: false,
-    error: null,
-    createPlanner: async () => demoPlanner,
-    updatePlanner: async (_id, changes) => {
-      if ('linkedJournalId' in (changes ?? {})) {
-        const linked = changes.linkedJournalId ? {
-          id: demoJournal.id,
-          name: demoJournal.name,
-          icon: demoJournal.icon,
-          currency: demoJournal.currency,
-        } : null
-        setDemoPlanner((current) => ({
-          ...current,
-          linkedJournalId: changes.linkedJournalId,
-          linkedJournal: linked,
-        }))
-      }
-      showToast({ message: 'Saved in demo', tone: 'success' })
-      return demoPlanner
-    },
-    deletePlanner: async () => {},
-    refreshPlanners: async () => {},
-  }), [demoPlanner, demoJournal])
-
   const demoConfig = useMemo(() => ({
     mentorProgress: DEMO_MENTOR_PROGRESS,
     demoReview: demoReviewData,
     portalTarget: stageElement,
     isContextOpen: effectiveContextOpen,
+    onPlanToday: () => showToast({ message: 'Not available in the demo' }),
     onContextOpenChange: (open) => {
       setIsContextOpen(open)
     },
@@ -414,7 +381,6 @@ export default function DemoFlywheel() {
 
   return (
     <journalContext.Provider value={demoJournalContextValue}>
-      <plannerContext.Provider value={demoPlannerContextValue}>
         <div
           data-demo-stage=""
           aria-label="Flywheel demo workspace"
@@ -482,36 +448,10 @@ export default function DemoFlywheel() {
                   <div data-tour="demo-journal-row">
                     <JournalCard
                       journal={demoJournal}
-                      isSelected={demoView === 'journal'}
+                      isSelected
                       onSelect={() => {
-                        setPlannerOpenedInStep(false)
                         if (stepId === DEMO_FLYWHEEL_STEP.JOURNAL) goToStep(DEMO_FLYWHEEL_STEP.CONTEXT)
                       }}
-                    />
-                  </div>
-                </SidebarSection>
-
-                <div className="mx-3 shrink-0 border-t border-zinc-300 dark:border-white/[0.10]" />
-
-                <SidebarSection
-                  title="Trade planner"
-                  tourId="sidebar-planners"
-                  addLabel="New trade planner"
-                  isSidebarOpen
-                  setIsSidebarOpen={() => {}}
-                  isFormOpen={false}
-                  onFormOpenChange={demoToast}
-                  renderForm={() => null}
-                  railIcon={CalendarIcon}
-                  railItems={[]}
-                  isEmpty={false}
-                  emptyText="No planners yet."
-                >
-                  <div data-tour="demo-planner-row">
-                    <PlannerCard
-                      planner={demoPlanner}
-                      isSelected={demoView === 'planner'}
-                      onSelect={() => setPlannerOpenedInStep(true)}
                     />
                   </div>
                 </SidebarSection>
@@ -552,10 +492,10 @@ export default function DemoFlywheel() {
                   )}
                   <div className="min-w-0">
                     <p className="truncate text-[11px] font-medium uppercase leading-4 tracking-[0.14em] text-zinc-600 dark:text-zinc-400">
-                      {demoView === 'journal' ? 'Journal' : `Trade planner · ${demoPlanner.type}`}
+                      {demoView === 'journal' ? 'Journal' : 'Journal · Calendar'}
                     </p>
                     <h1 className="mt-0.5 truncate text-xl font-semibold leading-8 tracking-tight text-zinc-900 sm:text-2xl dark:text-zinc-50">
-                      {demoView === 'journal' ? demoJournal.name : demoPlanner.name}
+                      {demoJournal.name}
                     </h1>
                   </div>
                 </div>
@@ -578,31 +518,34 @@ export default function DemoFlywheel() {
                 </ScrollFade>
               ) : (
                 <ScrollFade className="flex min-h-0 flex-1 flex-col" scrollClassName="subtle-scrollbar min-h-0 flex-1 overflow-y-auto p-3 sm:p-6 md:p-8">
-                  <div className="mb-4 flex flex-wrap items-center gap-2.5">
-                    <PlannerJournalLink planner={demoPlanner} />
-                  </div>
-                  <PlannerCalendar
-                    entries={demoPlanEntries}
-                    tourEntryId={stepId === DEMO_FLYWHEEL_STEP.PLANNER ? demoPlanEntries[0]?.id : null}
-                    onCreateForDate={() => showToast({ message: 'Open the highlighted demo plan to continue.' })}
-                    onOpenEntry={(entry) => openDemoPlanForm(entry.date, entry)}
+                  <JournalCalendar
+                    journal={demoJournal}
+                    trades={demoJournal.trades}
+                    plans={demoPlanEntries}
+                    onCreateTrade={demoToast}
+                    onOpenTrade={demoToast}
+                    onCreatePlan={(date, options) => openDemoPlanForm(date, null, options)}
+                    onOpenPlan={(entry, options) => openDemoPlanForm(entry.date, entry, options)}
+                    onPlanWeek={(date, options) => openDemoPlanForm(date, null, { ...options, scope: 'week' })}
+                    tourPlanId={stepId === DEMO_FLYWHEEL_STEP.PLANNER ? demoPlanEntries[0]?.id : null}
                   />
                 </ScrollFade>
               )}
-              {demoView === 'planner' && planFormState && (
+              {demoView === 'calendar' && planFormState && (
                 <Suspense fallback={null}>
                   <PlanForm
-                    plannerId={demoPlanner.id}
-                    plannerName={demoPlanner.name}
-                    plannerType={demoPlanner.type}
+                    journalId={demoJournal.id}
+                    journalName={demoJournal.name}
                     draftKey={`tradecommit:demo-plan-form:${username}:${planFormState.entry?.id ?? planFormState.date}`}
                     initialEntry={planFormState.entry}
                     initialDate={planFormState.date}
+                    scope={planFormState.scope}
+                    initialSections={planFormState.sections}
+                    quickSection={planFormState.quickSection}
                     onSubmit={handleSaveDemoPlan}
                     onClose={() => setPlanFormState(null)}
                     onUploadImage={async () => ''}
                     guideOverlayActive
-                    tourSaveTarget={stepId === DEMO_FLYWHEEL_STEP.PLANNER}
                   />
                 </Suspense>
               )}
@@ -622,8 +565,6 @@ export default function DemoFlywheel() {
             onJump={goToStep}
           />
         </div>
-      </plannerContext.Provider>
-
       <DemoHighlight selector={activeStep.target} />
     </journalContext.Provider>
   )

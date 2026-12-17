@@ -12,6 +12,8 @@
     "test": "node --test src/utils/*.test.js",
     "grandfather-users": "node scripts/grandfather-users.js",
     "grandfather-users:apply": "node scripts/grandfather-users.js --apply",
+    "migrate-planner-plans": "node scripts/migrate-planner-plans-to-journals.js",
+    "migrate-planner-plans:apply": "node scripts/migrate-planner-plans-to-journals.js --apply",
     "billing:reconcile": "node scripts/reconcile-billing.js",
     "billing:check-products": "node scripts/check-dodo-products.js"
   },

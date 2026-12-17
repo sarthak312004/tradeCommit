@@ -13,7 +13,6 @@ const post = (path, body = {}) => requestJson(`${BASE}${path}`, { method: 'POST'
 // The profile never changes while the page is open, so every header (one per page) shares one request.
 let cachedProfile = null
 let onboardingGuideQueue = Promise.resolve()
-let plannerWalkthroughQueue = Promise.resolve()
 let demoFlywheelQueue = Promise.resolve()
 export const PROFILE_UPDATED_EVENT = 'profile-updated'
 
@@ -126,17 +125,6 @@ export const saveOnboardingGuideState = async ({ status, step }) => {
   const saved = await request
   publishProfileUpdate({ onboardingGuide: saved.onboardingGuide })
   return saved.onboardingGuide
-}
-
-export const savePlannerWalkthroughState = async ({ plannerId, status, step }) => {
-  const request = plannerWalkthroughQueue.then(() => requestJson(`${BASE}/onboarding/planner-walkthrough`, {
-    method: 'PATCH',
-    body: { plannerId, status, step },
-  }))
-  plannerWalkthroughQueue = request.catch(() => {})
-  const saved = await request
-  publishProfileUpdate({ plannerWalkthrough: saved.plannerWalkthrough })
-  return saved.plannerWalkthrough
 }
 
 export const saveDemoFlywheelState = async ({ status, step }) => {

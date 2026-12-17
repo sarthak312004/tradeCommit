@@ -92,7 +92,7 @@ export const LogoutIcon = (props) => (
 )
 
 
-/* ---- icons added for the trade planner ---------------------------------- */
+/* ---- calendar and planning icons ---------------------------------------- */
 
 export const CalendarIcon = (props) => (
 	<Icon {...props}>

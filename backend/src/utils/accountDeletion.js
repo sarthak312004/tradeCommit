@@ -31,7 +31,7 @@ export const deleteUserAccount = async (userId) => {
   const [trades, journals, planEntries, planners, user] = await Promise.all([
     Trade.find({ owner: userId }).select("images analysis journal").lean(),
     Journal.find({ owner: userId }).select("_id").lean(),
-    PlanEntry.find({ owner: userId }).select("images content planner").lean(),
+    PlanEntry.find({ owner: userId }).select("images content planner journal").lean(),
     Planner.find({ owner: userId }).select("_id").lean(),
     User.findById(userId).select("email headerBackdrop").lean(),
   ]);
@@ -53,11 +53,26 @@ export const deleteUserAccount = async (userId) => {
   }
 
   for (const planner of planners) {
-    const plannerEntries = planEntries.filter((entry) => String(entry.planner) === String(planner._id));
+    const plannerEntries = planEntries.filter((entry) => String(entry.planner) === String(planner._id) && !entry.journal);
     imageJobs.push(deleteImagesFromCloudinary(
       plannerEntries.flatMap((entry) => [...(entry.images ?? []), ...extractImageUrls(entry.content)]),
       `trade-planner/${planner._id}`
     ));
+  }
+  for (const journal of journals) {
+    const journalPlans = planEntries.filter((entry) => String(entry.journal) === String(journal._id));
+    imageJobs.push(deleteImagesFromCloudinary(
+      journalPlans.flatMap((entry) => [...(entry.images ?? []), ...extractImageUrls(entry.content)]),
+      `trading-journal/${journal._id}/plans`
+    ));
+    for (const entry of journalPlans) {
+      if (entry.planner) {
+        imageJobs.push(deleteImagesFromCloudinary(
+          [...new Set([...(entry.images ?? []), ...extractImageUrls(entry.content)])],
+          `trade-planner/${entry.planner}`
+        ));
+      }
+    }
   }
 
   const filters = ownedDeletionFilters(userId, user.email)

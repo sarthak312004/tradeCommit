@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-// One plan written for one calendar day (scope "day") or one week (scope "week") of a planner. A day can hold several plans.
+// One plan written for one calendar day (scope "day") or one week (scope "week") of a journal.
 const planEntrySchema = new mongoose.Schema(
   {
     // "YYYY-MM-DD" string (not a Date) so the plan stays on the day the user picked in every timezone
@@ -35,22 +35,24 @@ const planEntrySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // New entries belong directly to a journal. Optional temporarily for legacy entries until the migration runs.
+    journal: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Journal",
+      index: true,
+    },
+    // Retained during rollout so old planner routes and Cloudinary image folders remain recoverable.
     planner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Planner",
-      required: true,
     },
   },
   { timestamps: true }
 );
 
 planEntrySchema.index(
-  { planner: 1, date: 1 },
-  {
-    unique: true,
-    partialFilterExpression: { scope: "week" },
-    name: "weekly_plan_per_planner_date",
-  }
+  { journal: 1, date: 1, scope: 1, createdAt: 1 },
+  { name: "journal_plan_calendar_lookup" }
 );
 
 export const PlanEntry = mongoose.model("PlanEntry", planEntrySchema);

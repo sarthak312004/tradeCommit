@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useReducer } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { journalContext, plannerContext } from '../../context/Context'
+import { journalContext } from '../../context/Context'
 import { useProfile } from '../../hooks/useProfile'
 import { useGuidance } from '../../hooks/useGuidance'
 import { GUIDES } from '../../utils/guidance'
@@ -33,7 +33,7 @@ import { useTargetRect } from './useTargetRect'
 
 const START_DELAY_MS = 700 // let the page settle before the first card appears
 const isPending = (journal) => String(journal.id).startsWith('pending-')
-const onJournalPage = (pathname) => !pathname.startsWith('/planner/') && pathname !== '/market-research'
+const onJournalPage = (pathname) => pathname !== '/market-research'
 
 /**
  * The guided onboarding: PLAN -> JOURNAL -> AI FEEDBACK as ONE continuous walkthrough (see utils/onboardingGuide.js for the
@@ -50,7 +50,6 @@ export default function OnboardingGuide({ isNavOpen, setNavOpen, autoCloseNav = 
   const navigate = useNavigate()
   const { profile } = useProfile()
   const { journals, isLoading: journalsLoading } = useContext(journalContext)
-  const plannersLoading = useContext(plannerContext)?.isLoading
   const { activeId, suspended, request, release } = useGuidance()
   const [version, bump] = useReducer((value) => value + 1, 0)
 
@@ -92,7 +91,7 @@ export default function OnboardingGuide({ isNavOpen, setNavOpen, autoCloseNav = 
     }),
     [journals]
   )
-  const ready = Boolean(username) && !journalsLoading && !plannersLoading
+  const ready = Boolean(username) && !journalsLoading
   const resolved = useMemo(() => (ready && saved ? resolveGuideStep(saved, facts) : null), [ready, saved, facts])
   const runnable = isGuideRunnable(resolved)
   const stepId = runnable ? resolved.step : null

@@ -15,7 +15,7 @@ function JournalCard({ journal, isSelected, onSelect }) {
 			return
 		}
 		selectJournal(journal.id)
-		// journals live on /, /calendar and /analysis (stay on the current view), planners on /planner/:id
+		// Keep the selected journal while switching between its trades, calendar, and analysis views.
 		navigate(pathname === "/calendar" || pathname === "/analysis" ? pathname : "/")
 	}
 

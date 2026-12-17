@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PRO_PLAN_FEATURES } from '../config/planFeatures.js'
+import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '../config/planFeatures.js'
 import { lockedFeatureBullets } from './planFeatures.js'
 
 const limited = {
@@ -16,13 +16,22 @@ const text = (entitlements) => lockedFeatureBullets(entitlements).map((bullet) =
 test('bullets print the limits from the entitlements', () => {
   const lines = text(limited)
   assert.ok(lines.includes('More than 1 journal'))
-  assert.ok(lines.includes('More than 1 planner'))
+  assert.ok(!lines.some((line) => /planner/i.test(line)))
   assert.ok(lines.includes('Export beyond the last 30 days'))
   assert.ok(lines.includes('Import more than 50 trades at once'))
   assert.ok(lines.includes('More than 1 AI review a week'))
   assert.ok(lines.includes('AI mentor reviews for any date range'))
   assert.ok(lines.includes('AI review history'))
   assert.ok(lines.includes('Every analytics tab, metric and filter'))
+})
+
+test('Free and Pro both include unlimited daily and weekly plans without planner bullets', () => {
+  const planFeature = 'Unlimited daily & weekly plans'
+  assert.ok(FREE_PLAN_FEATURES.includes(planFeature))
+  assert.ok(PRO_PLAN_FEATURES.includes(planFeature))
+  for (const features of [FREE_PLAN_FEATURES, PRO_PLAN_FEATURES]) {
+    assert.ok(!features.some((feature) => /planner/i.test(feature)))
+  }
 })
 
 test('changing an entitlement changes the bullet; nothing is a fixed number', () => {

@@ -27,14 +27,14 @@ const modeButton = (active) => `inline-flex h-7 items-center rounded-md px-2.5 t
  * A NEW weekly plan opens in Quick mode; an existing one opens in the full editor, as a daily plan does.
  * Its draft is stored under its own key, so it never mixes with a daily draft.
  *
- * Props are PlanForm's, plus `plannerId` (used for the draft key; falls back to the entry's own plannerId).
+ * Props are PlanForm's, plus `journalId` (used for the draft key).
  * `initialDate` is the week's FIRST day (the calendar passes it, following its own first weekday); it is used as given.
  * Without one, a new plan is for the week of today, starting on Monday.
  * `initialSections` are the section cards to open on a NEW plan, on top of the default ones (a restored draft wins).
  */
-function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = null, initialDate, initialSections: requestedSections, quickSection, onSubmit, onDelete, onClose, onUploadImage, guideOverlayActive = false, readOnly = false }) {
+function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDate, initialSections: requestedSections, quickSection, onSubmit, onDelete, onClose, onUploadImage, guideOverlayActive = false, readOnly = false }) {
   const [weekStart] = useState(() => initialEntry?.date ?? initialDate ?? weekStartKey(todayKey()))
-  const draftKey = weeklyDraftKey(plannerId ?? initialEntry?.plannerId ?? 'planner', weekStart)
+  const draftKey = weeklyDraftKey(journalId ?? initialEntry?.journalId ?? 'journal', weekStart)
   const defaultTitle = initialEntry?.title ?? weekTitle(weekStart)
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const savedValues = savedDraft?.values && typeof savedDraft.values === 'object' ? savedDraft.values : {}
@@ -74,7 +74,7 @@ function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = nu
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [showRestored, setShowRestored] = useState(Boolean(savedDraft))
   const [submitError, setSubmitError] = useState('')
-  const { isEnabled: deepMode, preferences, setPlannerHeaderHost } = useDeepFocus()
+  const { isEnabled: deepMode, preferences, setPlanHeaderHost } = useDeepFocus()
   const isQuick = mode === 'quick'
 
   const persistDraft = useCallback((title = latestTitleRef.current) => {
@@ -243,7 +243,7 @@ function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = nu
 
   const breadcrumb = (
     <>
-      {plannerName}
+      {journalName}
       <span className="mx-1.5 opacity-60">/</span>
       {initialEntry ? 'Weekly plan' : 'New weekly plan'}
     </>
@@ -282,7 +282,7 @@ function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = nu
       <div className="flex items-center gap-2">
         <ShortcutHint className="mr-2 hidden md:block" />
         <button type="button" onClick={() => drawerRef.current?.close()} className={ghostFooterButton}>Cancel</button>
-        <button type="submit" disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
+        <button type="submit" data-tour="plan-save" disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
           {isBusy ? 'Saving...' : initialEntry ? 'Save weekly plan' : 'Create weekly plan'}
         </button>
       </div>
@@ -292,11 +292,11 @@ function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = nu
   return (
     <FormDrawer
       ref={drawerRef}
-      ariaTitle={`${initialEntry ? 'Edit weekly plan in' : 'New weekly plan in'} ${plannerName}`}
+      ariaTitle={`${initialEntry ? 'Edit weekly plan in' : 'New weekly plan in'} ${journalName}`}
       breadcrumb={breadcrumb}
       deepMode={deepMode}
       deepTheme={preferences.focusTheme}
-      headerExtra={<div ref={setPlannerHeaderHost} className="flex items-center gap-1" />}
+      headerExtra={<div ref={setPlanHeaderHost} className="flex items-center gap-1" />}
       onSubmit={submitWeeklyForm}
       onClose={handleClose}
       footer={footer}
@@ -316,7 +316,7 @@ function WeeklyPlanForm({ plannerName, plannerType, plannerId, initialEntry = nu
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
         <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-1 font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">
-          {plannerType}
+          Journal plan
         </span>
         <span className="rounded-md bg-zinc-100 px-2 py-1 font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">Weekly</span>
         {!initialEntry && (

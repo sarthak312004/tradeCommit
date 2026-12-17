@@ -10,13 +10,9 @@ import {
   REQUIRED_ONBOARDING_ACTIONS,
 } from "./onboardingProgress.js";
 
-test("workflow completion requires each persisted Plan, Planner connection, Journal, trade, and Mentor action", () => {
+test("workflow completion requires a plan, Journal, trade, and Mentor action without a planner connection", () => {
   assert.equal(hasCompletedOnboardingWorkflow([]), false);
   assert.equal(hasCompletedOnboardingWorkflow(REQUIRED_ONBOARDING_ACTIONS.slice(1)), false);
-  assert.equal(
-    hasCompletedOnboardingWorkflow(REQUIRED_ONBOARDING_ACTIONS.filter((action) => action !== ONBOARDING_ACTION.PLANNER_CONNECTED)),
-    false
-  );
   assert.equal(hasCompletedOnboardingWorkflow(REQUIRED_ONBOARDING_ACTIONS), true);
 });
 
@@ -41,14 +37,7 @@ test("reconciled actions reflect remaining saved records after deletions", () =>
       ONBOARDING_ACTION.TRADE_LOGGED,
     ]
   );
-  assert.deepEqual(
-    getOnboardingActionsFromFacts({ hasPlannerConnection: true }),
-    [ONBOARDING_ACTION.PLANNER_CONNECTED]
-  );
-  assert.deepEqual(
-    getOnboardingActionsFromFacts({ hasPlan: true, hasPlannerConnection: true }),
-    [ONBOARDING_ACTION.PLAN_CREATED, ONBOARDING_ACTION.PLANNER_CONNECTED]
-  );
+  assert.deepEqual(getOnboardingActionsFromFacts({ hasPlan: true }), [ONBOARDING_ACTION.PLAN_CREATED]);
 });
 
 const makeDemoDb = (initialDemo = { status: "pending", step: "journal", updatedAt: new Date("2026-11-01T10:00:00Z") }) => {

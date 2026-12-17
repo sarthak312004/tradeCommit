@@ -44,7 +44,7 @@ export const REVIEW_SCHEMA = {
     },
     strengths: { type: "ARRAY", items: titled() },
     issues: { type: "ARRAY", items: titled({ trades: strList }) },
-    // only present when a planner is connected to the journal
+    // only present when the journal has plans for this review period
     planAlignment: {
       type: "OBJECT",
       properties: {
@@ -109,16 +109,16 @@ Your job:
 4. Money and time leaks: the prompt contains a block "MONEY AND TIME LEAKS FOUND BY THE APP". The app measured them from the logs and shows the same list to the trader, so treat every number in it as ground truth: quote the amounts and counts exactly as written, never recompute them, and never add new leaks of your own to that list. Your job is to explain, from the trader's own notes and properties, what the trades in each leak have in common. If the notes do not explain it, say the reason is not recorded. A leak amount is what those trades netted; it shows where money went and does not prove what caused it, so do not say a leak "caused" the loss.
 5. Do not give an overall verdict on the trader's strategy and do not tell the trader to keep, tweak or abandon it. Do not comment on market conditions: you have no market data. Say only what the trader's own logs show.
 
-6. Plan vs execution (ONLY when the prompt contains a "TRADER'S TRADE PLANS" block, meaning the trader connected a planner to this journal). The plans are what the trader intended to do on each day; the trade logs are what they actually did. Compare them by content (instrument, direction, entry zone, stop, target, size), not just by date: a plan for one day may be executed the next day. Apply these rules strictly:
+6. Plan vs execution (ONLY when the prompt contains a "TRADER'S TRADE PLANS" block, meaning this journal has plans for the review period). The plans are what the trader intended to do; the trade logs are what they actually did. Compare them by content (instrument, direction, entry zone, stop, target, size), not just by date: a plan may be executed on a later day. Apply these rules strictly:
 - A plan is a CONDITIONAL idea ("if price breaks X, buy"), not an obligation. A plan with no matching trade almost always means the entry never triggered, or the trader chose to skip it. You cannot tell which, so say "not triggered or skipped". This is NOT an inconsistency, NOT a missed trade, and NOT a discipline failure. Skipping a setup that did not look right is often good discipline. Only treat it as a problem if the trader's own notes say the setup triggered and they hesitated, or the written strategy explicitly says every valid setup must be taken.
 - A trade with no plan for that day is an "unplanned trade". State it neutrally as a fact. It is a rule break only if the written strategy says every trade must be planned in advance. Never call it a mismatch between plan and journal.
 - A day with no plan and no trade is a normal day off. Do not mention it.
-- A planner connected but holding no plans this week is not a flaw. Plans simply may not have been written. Do not penalise it, and do not claim the trader did not plan unless the strategy requires planning.
+- A journal with no plans in this review period is not a flaw. Plans simply may not have been written. Do not penalise it, and do not claim the trader did not plan unless the strategy requires planning.
 - When a trade matches a plan, say it was executed as planned. When it differs, name ONLY the differences that the plan actually specified (for example a different stop, direction or entry zone). Never penalise details the plan did not mention.
 - Plans may contain screenshots you cannot see, and a plan with no written text cannot be compared in detail; say so rather than guessing.
 - Executed-trade statistics come from the trade logs only. Plans that were not taken do not change win rate, P&L or any other number.
 - Never invent plans, triggers or reasons. If the trader's notes do not explain why a plan was skipped, say the reason is not recorded.
-Do not mention planning, planners or plans at all when no TRADER'S TRADE PLANS block is present.
+Do not mention written plans at all when no TRADER'S TRADE PLANS block is present.
 
 Rules of evidence:
 - Use only the data given. Never invent trades, prices, rules, or market events. If something can't be verified from the logs (for example the strategy mentions a time window but trades have no time), mark that rule "unclear" and say what the trader should start logging.
@@ -236,7 +236,7 @@ const groupLine = (name, group, currency) =>
   `${name}: ${group.count} trade${group.count === 1 ? "" : "s"}, net ${money(group.closed ? group.net : null, currency)}, average ${rText(group.avgR)}, ${group.wins} won of ${group.closed} closed`;
 
 /** The anti-edge facts as prompt lines. `leak` comes from computeLeakEvidence. */
-export const leakLines = (leak, currency, { hasPlanner = false } = {}) => {
+export const leakLines = (leak, currency, { hasPlanContext = false } = {}) => {
   const lines = [];
   const range = leak.winRateRange;
   lines.push(
@@ -276,7 +276,7 @@ export const leakLines = (leak, currency, { hasPlanner = false } = {}) => {
     lines.push(`risk per trade spread: largest is ${leak.riskSpread.ratio === null ? "n/a" : `${leak.riskSpread.ratio.toFixed(2)}x`} the smallest`);
   }
 
-  if (hasPlanner && leak.planSplit) {
+  if (hasPlanContext && leak.planSplit) {
     lines.push(`plans by date only (a plan on a day does not prove a trade matched it): ${leak.planSplit.plannedDays} day(s) covered by a plan`);
     lines.push(`  ${groupLine("trades on days with a plan", leak.planSplit.onPlannedDays, currency)}`);
     lines.push(`  ${groupLine("trades on days without a plan", leak.planSplit.onUnplannedDays, currency)}`);
@@ -313,13 +313,11 @@ export const planText = (entry) => {
 };
 
 /**
- * What the trader planned (connected planner) next to what they executed, day by day, plus ground-truth counts.
- * Returns null when no planner is connected, so the prompt then says nothing about planning at all.
+ * What the trader planned next to what they executed, day by day, plus ground-truth counts.
+ * Returns null when the journal has no plans, so the prompt then says nothing about planning at all.
  */
-export const buildPlanSection = ({ planners, planEntries, shown, extraTrades = [], weekStart, weekEnd, currency }) => {
-  if (!planners?.length) return null;
-
-  const plannerNames = new Map(planners.map((planner) => [String(planner._id), planner.name]));
+export const buildPlanSection = ({ planEntries, shown, extraTrades = [], weekStart, weekEnd, currency }) => {
+  if (!planEntries?.length) return null;
   const tradedLabel = (trade, index) =>
     `T${index + 1} ${trade.assetName} ${trade.direction} qty ${trade.quantity} entry ${trade.entryPrice} stop ${trade.stopLoss ?? "not logged"} exit ${trade.exitPrice ?? "still open"}`;
 
@@ -333,7 +331,7 @@ export const buildPlanSection = ({ planners, planEntries, shown, extraTrades = [
 
   weeklyPlans.forEach((entry) => {
     const planEnd = addDays(entry.date, 6);
-    lines.push(`WEEKLY PLAN "${entry.title}" [planner: ${plannerNames.get(String(entry.planner)) ?? "unknown"}; covers ${entry.date} through ${planEnd}]: ${planText(entry)}`);
+    lines.push(`WEEKLY PLAN "${entry.title}" [covers ${entry.date} through ${planEnd}]: ${planText(entry)}`);
     for (let offset = 0; offset < 7; offset += 1) {
       const day = addDays(entry.date, offset);
       if (day >= weekStart && day <= weekEnd) planDays.add(day);
@@ -355,7 +353,7 @@ export const buildPlanSection = ({ planners, planEntries, shown, extraTrades = [
     if (plans.length) {
       planDays.add(day);
       plans.forEach((entry) => {
-        lines.push(`  PLAN "${entry.title}" [planner: ${plannerNames.get(String(entry.planner)) ?? "unknown"}]: ${planText(entry)}`);
+        lines.push(`  PLAN "${entry.title}": ${planText(entry)}`);
       });
     } else if (weeklyPlanApplies) {
       lines.push("  PLAN: covered by the weekly plan above; no day-specific plan");
@@ -376,7 +374,6 @@ export const buildPlanSection = ({ planners, planEntries, shown, extraTrades = [
 
   const dayList = (days) => (days.length ? days.join(", ") : "none");
   const out = [
-    `Connected planner(s): ${planners.map((planner) => `"${planner.name}" (${planner.type})`).join(", ")}`,
     `plans written for this period: ${planEntries.length} plan(s), covering ${planDays.size} day(s)`,
     `days with a plan AND trades logged: ${dayList(plannedAndTraded)}`,
     `days with a plan but NO trade logged (entry not triggered, or skipped by choice; the reason is unknown unless the notes say): ${dayList(plannedNotTraded)}`,
@@ -392,7 +389,7 @@ export const buildPlanSection = ({ planners, planEntries, shown, extraTrades = [
  * Assembles everything the mentor reads. Returns { prompt, tradeLabels } where tradeLabels maps "T3" to a
  * readable name so the answer's trade references can be shown to the user.
  */
-export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, priorTrades, allTradesToDate, planners = [], planEntries = [], lastCommitment = null }) => {
+export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, priorTrades, allTradesToDate, planEntries = [], lastCommitment = null }) => {
   const currency = journal.currency ?? "USD";
   const context = journal.context ?? {};
   const quality = inspectMentorData({ journal, trades: weekTrades });
@@ -408,8 +405,9 @@ export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, pri
 
   const weekStats = computeAnalytics(weekTrades);
   const labelOf = (trade) => labelByTrade.get(String(trade._id)) ?? null;
-  const leak = computeLeakEvidence(weekTrades, { planEntries: planners.length ? planEntries : null, labelOf, periodStart: weekStart, periodEnd: weekEnd });
-  const leakReport = withReadableTrades(computeLeakReport(weekTrades, { labelOf, planEntries: planners.length ? planEntries : null, lookedBackfilled: leak.lookedBackfilled, currency }), tradeLabels);
+  const hasPlanContext = planEntries.length > 0;
+  const leak = computeLeakEvidence(weekTrades, { planEntries: hasPlanContext ? planEntries : null, labelOf, periodStart: weekStart, periodEnd: weekEnd });
+  const leakReport = withReadableTrades(computeLeakReport(weekTrades, { labelOf, planEntries: hasPlanContext ? planEntries : null, lookedBackfilled: leak.lookedBackfilled, currency }), tradeLabels);
   const overall = computeAnalytics(allTradesToDate);
   const evidence = computeWeekEvidence(weekTrades);
   const history = weeklyHistory(allTradesToDate, weekStart);
@@ -429,7 +427,7 @@ export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, pri
     `by direction: ${evidence.byDirection.map((g) => `${g.name} ${g.trades} trades ${money(g.net, currency)} (${g.wins} won)`).join("; ") || "none closed"}`,
     `by instrument: ${evidence.byAsset.map((g) => `${g.name} ${g.trades} trades ${money(g.net, currency)} (${g.wins} won)`).join("; ") || "none closed"}`,
     `closed trades in the whole journal up to the end of this week: ${overall.closedTrades}`,
-    ...leakLines(leak, currency, { hasPlanner: planners.length > 0 }),
+    ...leakLines(leak, currency, { hasPlanContext }),
   ];
 
   const historyLines = history.length
@@ -438,7 +436,7 @@ export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, pri
 
   const priorLines = priorTrades.slice(-MAX_HISTORY_TRADES).map((trade) => tradeLine(trade, currency));
 
-  const planSection = buildPlanSection({ planners, planEntries, shown, weekStart, weekEnd, currency });
+  const planSection = buildPlanSection({ planEntries, shown, weekStart, weekEnd, currency });
 
   const prompt = [
     `JOURNAL: "${journal.journalName}" | currency ${currency} | mode ${quality.mode}`,
@@ -456,7 +454,7 @@ export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, pri
     ...shown.map((trade, index) => tradeDetail(trade, `T${index + 1}`, currency)),
     weekTrades.length > shown.length ? `(${weekTrades.length - shown.length} more trades this week not shown)` : null,
     "",
-    planSection ? "=== TRADER'S TRADE PLANS vs WHAT WAS EXECUTED (from the planner connected to this journal) ===" : null,
+    planSection ? "=== TRADER'S TRADE PLANS vs WHAT WAS EXECUTED ===" : null,
     planSection,
     planSection ? "" : null,
     ...commitmentBlock(lastCommitment),
@@ -499,7 +497,7 @@ const resolveTrades = (value, labels) =>
     return match ? labels[match[0]] ?? null : null;
   });
 
-// only kept when a planner was actually connected: otherwise the model has nothing to compare and must not invent it
+// only kept when journal plans were included: otherwise the model has nothing to compare and must not invent it
 const sanitizePlanAlignment = (raw, labels, weekStart, weekEnd, maxDays = 14) => {
   const summary = text(raw?.summary, 700);
   const days = list(raw?.days, maxDays, (item) => {

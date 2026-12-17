@@ -1,23 +1,19 @@
 import { Suspense, lazy, useContext, useEffect, useState } from "react"
 import { createPortal } from "react-dom"
-import { useLocation, useMatch, useNavigate } from "react-router"
-import { journalContext, plannerContext } from "../../context/Context"
+import { useLocation, useNavigate } from "react-router"
+import { journalContext } from "../../context/Context"
 import JournalCard from "./JournalCard"
 import JournalCreateForm from "./JournalCreateForm"
-import PlannerCard from "./PlannerCard"
-import PlannerCreateForm from "./PlannerCreateForm"
 import DialogSkeleton from "../common/DialogSkeleton"
 import SidebarSection from "./SidebarSection"
 import { ThemeCycleButton, ThemeSegmented } from "./ThemeToggle"
 import { useFeedbackPrompt } from "../../hooks/useFeedbackPrompt"
 import { usePwa } from "../../hooks/usePwa"
-import { useTheme } from "../../hooks/useTheme"
 import { usePlan } from "../../hooks/usePlan"
+import { useTheme } from "../../hooks/useTheme"
 import { openUpgrade } from "../../utils/upgrade"
-import { CalendarIcon, ChevronsLeftIcon, CloseIcon, DownloadIcon, FileIcon, LogoutIcon, MessageSquareIcon, PlusIcon } from "../../utils/Icons.jsx"
-import { plannerApi } from "../../services/plannerApi"
-import { preloadPlannerPage } from "../../utils/plannerPageLoader"
-import { EASE, FADE_BASE, fade, focusRing, ghostBtn } from "./sidebarStyles"
+import { ChevronsLeftIcon, CloseIcon, DownloadIcon, FileIcon, LogoutIcon, MessageSquareIcon } from "../../utils/Icons.jsx"
+import { EASE, FADE_BASE, fade, ghostBtn } from "./sidebarStyles"
 
 const FeedbackDialog = lazy(() => import("../feedback/FeedbackDialog"))
 
@@ -25,7 +21,6 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
   // on phones the sidebar is a slide-over menu: always the full (expanded) layout, shown or hidden as a whole
   const isSidebarOpen = isMobile ? true : isSidebarOpenProp
   const { journals, selectedJournal, selectJournal } = useContext(journalContext)
-  const { planners } = useContext(plannerContext)
   const { theme, setTheme } = useTheme()
   const { showInstallNudge, isPromptingInstall, requestInstall, dismissInstallEntry } = usePwa()
   const { entitlements, loading: planLoading } = usePlan()
@@ -33,9 +28,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
   const { pathname } = useLocation()
 
   // which page is showing decides which section highlights its selected row
-  const plannerMatch = useMatch("/planner/:plannerId")
-  const activePlannerId = plannerMatch?.params.plannerId ?? null
-  const activeJournalId = activePlannerId || pathname === "/market-research" ? null : selectedJournal?.id ?? null
+  const activeJournalId = pathname === "/market-research" ? null : selectedJournal?.id ?? null
 
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
@@ -70,7 +63,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [isMobile, isMobileOpen, isLogoutConfirmOpen, isFeedbackOpen, onMobileClose])
 
-  // choosing a journal or planner is the end of the menu's job on a phone
+  // choosing a journal is the end of the menu's job on a phone
   const handleSectionsClick = (event) => {
     if (isMobile && event.target.closest("[data-nav-select]")) onMobileClose?.()
   }
@@ -94,13 +87,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
 
   // limits come from the plan's entitlements (null = unlimited, so no counter); the server enforces them too
   const maxJournals = planLoading ? null : entitlements?.maxJournals ?? null
-  const maxPlanners = planLoading ? null : entitlements?.maxPlanners ?? null
   const journalsAtLimit = maxJournals !== null && journals.length >= maxJournals
-  const plannersAtLimit = maxPlanners !== null && planners.length >= maxPlanners
-
-  // a nudge that shows only until the first planner exists, and only once the user has a journal with trades
-  const hasLoggedTrades = journals.some((journal) => (journal.trades?.length ?? 0) > 0)
-  const showCreatePlannerCta = !planLoading && hasLoggedTrades && planners.length === 0 && !plannersAtLimit && openFormSection !== "planners"
 
   const journalRailItems = journals.map((journal) => ({
     id: journal.id,
@@ -109,17 +96,6 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
     onSelect: () => {
       selectJournal(journal.id)
       navigate(pathname === "/calendar" || pathname === "/analysis" ? pathname : "/")
-    },
-  }))
-
-  const plannerRailItems = planners.map((planner) => ({
-    id: planner.id,
-    label: planner.name,
-    isSelected: activePlannerId === planner.id,
-    onSelect: () => {
-      preloadPlannerPage().catch(() => {})
-      plannerApi.listEntries(planner.id).catch(() => {})
-      navigate(`/planner/${planner.id}`)
     },
   }))
 
@@ -195,42 +171,6 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
           ))}
         </SidebarSection>
 
-        <div className="mx-3 shrink-0 border-t border-zinc-300 dark:border-white/[0.10]" />
-
-        <SidebarSection
-          title="Trade planner"
-          tourId="sidebar-planners"
-          addLabel="New trade planner"
-          usage={maxPlanners !== null ? `${planners.length} of ${maxPlanners}` : ""}
-          atLimit={plannersAtLimit}
-          addDisabled={planLoading}
-          onLimit={() => openUpgrade("maxPlanners")}
-          isSidebarOpen={isSidebarOpen}
-          setIsSidebarOpen={setIsSidebarOpen}
-          isFormOpen={openFormSection === "planners"}
-          onFormOpenChange={(isOpen) => setOpenFormSection(isOpen ? "planners" : null)}
-          renderForm={({ open, close }) => <PlannerCreateForm open={open} onClose={close} />}
-          railIcon={CalendarIcon}
-          railItems={plannerRailItems}
-          isEmpty={planners.length === 0}
-          emptyText="No planners yet."
-          footer={
-            showCreatePlannerCta && (
-              <button
-                type="button"
-                onClick={() => setOpenFormSection("planners")}
-                className={`mb-1 mt-1 flex h-8 w-full items-center gap-2 rounded-lg border border-zinc-500/55 bg-white/80 px-2.5 text-xs font-semibold text-zinc-800 shadow-[0_1px_3px_rgb(28_25_23/0.12)] transition-colors hover:border-[#c4623f]/55 hover:bg-white hover:text-zinc-950 dark:border-white/[0.16] dark:bg-white/[0.05] dark:text-zinc-200 dark:hover:border-[#e08a68]/40 dark:hover:bg-white/[0.09] dark:hover:text-zinc-50 ${focusRing}`}
-              >
-                <PlusIcon className="h-3.5 w-3.5 text-[#b95b3b] dark:text-[#e08a68]" />
-                Create planner
-              </button>
-            )
-          }
-        >
-          {planners.map((planner) => (
-            <PlannerCard key={planner.id} planner={planner} isSelected={activePlannerId === planner.id} />
-          ))}
-        </SidebarSection>
       </div>
 
       {/* ------------------------------ Footer ------------------------------ */}

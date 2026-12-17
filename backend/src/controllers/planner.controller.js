@@ -11,7 +11,6 @@ import { isValidPlanDateKey, isWeeklyPlanStart, parsePlanScope } from "../utils/
 import { deleteImagesFromCloudinary, uploadOnCloudinary } from "../utils/cloudinary.js";
 import {
   ONBOARDING_ACTION,
-  queueFirstPlannerWalkthroughSafely,
   reconcileOnboardingActionsSafely,
   recordOnboardingActionSafely,
 } from "../utils/onboardingProgress.js";
@@ -65,6 +64,17 @@ const findOwnedPlanner = async (req) => {
   const planner = await Planner.findOne({ _id: plannerId, owner: req.user._id });
   if (!planner) throw new ApiError(404, "Planner not found");
   return planner;
+};
+
+// Kept for stale clients during the rollout. New plans are journal-owned even when an older client submits
+// through the retired planner endpoint.
+const legacyPlanJournal = async (planner) => {
+  if (planner.linkedJournal) {
+    const linked = await Journal.findOne({ _id: planner.linkedJournal, owner: planner.owner });
+    if (linked) return linked;
+  }
+  const firstJournal = await Journal.findOne({ owner: planner.owner }).sort({ createdAt: 1, _id: 1 });
+  return firstJournal ?? Journal.create({ journalName: "My Journal", owner: planner.owner });
 };
 
 const parsePlannerPayload = (body, { requireName = true } = {}) => {
@@ -160,11 +170,6 @@ export const createPlanner = asyncHandler(async (req, res) => {
       }),
     remove: (created) => Planner.deleteOne({ _id: created._id, owner: req.user._id }),
   });
-  await queueFirstPlannerWalkthroughSafely(req.user._id, planner._id);
-  if (linkedJournal) {
-    await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.PLANNER_CONNECTED, "Planner connection");
-  }
-
   return res.status(201).json(new ApiResponse(201, serializePlanner(planner), "Planner created successfully"));
 });
 
@@ -173,15 +178,11 @@ export const updatePlanner = asyncHandler(async (req, res) => {
   await assertOwnedResourceWritable({ user: req.user, Model: Planner, resource: planner, limitKey: "maxPlanners", feature: "readonly_planner" });
   const { name, type } = parsePlannerPayload(req.body, { requireName: false });
   const linkedJournal = await parseLinkedJournal(req.body, req.user._id);
-  const hadLinkedJournal = Boolean(planner.linkedJournal);
-
   if (name) planner.name = name;
   if (type) planner.type = type;
   if (linkedJournal !== undefined) planner.linkedJournal = linkedJournal;
   await planner.save();
-  if (linkedJournal !== undefined && linkedJournal) {
-    await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.PLANNER_CONNECTED, "Planner connection");
-  } else if (linkedJournal === null && hadLinkedJournal) {
+  if (linkedJournal === null) {
     await reconcileOnboardingActionsSafely(req.user._id, "Planner disconnection");
   }
 
@@ -192,8 +193,8 @@ export const deletePlanner = asyncHandler(async (req, res) => {
   const planner = await findOwnedPlanner(req);
   await assertOwnedResourceWritable({ user: req.user, Model: Planner, resource: planner, limitKey: "maxPlanners", feature: "readonly_planner" });
 
-  const entries = await PlanEntry.find({ planner: planner._id, owner: req.user._id });
-  await PlanEntry.deleteMany({ planner: planner._id, owner: req.user._id });
+  const entries = await PlanEntry.find({ planner: planner._id, owner: req.user._id, journal: { $exists: false } });
+  await PlanEntry.deleteMany({ planner: planner._id, owner: req.user._id, journal: { $exists: false } });
   await Planner.deleteOne({ _id: planner._id, owner: req.user._id });
   await reconcileOnboardingActionsSafely(req.user._id, "Planner deletion");
 
@@ -221,10 +222,11 @@ export const createPlanEntry = asyncHandler(async (req, res) => {
   await assertOwnedResourceWritable({ user: req.user, Model: Planner, resource: planner, limitKey: "maxPlanners", feature: "readonly_planner" });
   const parsed = parseEntryPayload(req.body);
   await assertNoWeeklyDuplicate({ parsed, ownerId: req.user._id, plannerId: planner._id });
+  const journal = await legacyPlanJournal(planner);
 
   let entry;
   try {
-    entry = await PlanEntry.create({ ...parsed, owner: req.user._id, planner: planner._id });
+    entry = await PlanEntry.create({ ...parsed, owner: req.user._id, planner: planner._id, journal: journal._id });
   } catch (error) {
     throwWeeklyDuplicateError(error);
   }
@@ -250,8 +252,10 @@ export const updatePlanEntry = asyncHandler(async (req, res) => {
   const previousImages = getEntryImages(entry);
   const parsed = parseEntryPayload(req.body, entry.scope || "day");
   await assertNoWeeklyDuplicate({ parsed, ownerId: req.user._id, plannerId: planner._id, excludeId: entry._id });
+  const journal = entry.journal ? null : await legacyPlanJournal(planner);
   const retainedImages = new Set(parsed.images);
   Object.assign(entry, parsed);
+  if (journal) entry.journal = journal._id;
   try {
     await entry.save();
   } catch (error) {

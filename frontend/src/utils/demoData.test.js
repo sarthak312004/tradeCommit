@@ -6,7 +6,6 @@ import {
   buildDemoPlanEntries,
   buildDemoReviewData,
   DEMO_CARRY_FORWARD,
-  DEMO_PLANNER,
   DEMO_STRATEGY_RULES,
 } from '../components/demoFlywheel/demoData.js'
 import { computeAnalytics, getTradePnl, isOpenTrade } from './tradeMetrics.js'
@@ -59,12 +58,12 @@ test('demo journal fixture has 12 normalized trades with wins, losses, 1 open, a
   }
 })
 
-test('demo planner, past plan entry, and review fixture include linked journal, YYYY-MM-DD dates, and flywheel data', () => {
+test('demo journal plan entry and review fixture use journal ownership, YYYY-MM-DD dates, and flywheel data', () => {
   const journal = buildDemoJournal(new Date('2026-11-07T12:00:00Z'))
-  assert.equal(DEMO_PLANNER.linkedJournalId, journal.id)
 
   const entries = buildDemoPlanEntries(new Date('2026-11-07T12:00:00Z'))
   assert.equal(entries.length, 1)
+  assert.equal(entries[0].journalId, journal.id)
   assert.equal(typeof entries[0].date, 'string')
   assert.match(entries[0].date, /^\d{4}-\d{2}-\d{2}$/)
 

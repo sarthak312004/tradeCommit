@@ -4,7 +4,6 @@ import { AiRangeReview } from "../models/aiRangeReview.models.js";
 import { AiReview } from "../models/aiReview.models.js";
 import { Journal } from "../models/journal.models.js";
 import { PlanEntry } from "../models/planEntry.models.js";
-import { Planner } from "../models/planner.models.js";
 import { Trade } from "../models/trade.models.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
@@ -74,29 +73,24 @@ const loadRange = async ({ ownerId, journalId, start, end }) => {
   });
   const priorTrades = allTradesToDate.filter((trade) => dateKey(trade.date) < start);
 
-  const planners = await Planner.find({ linkedJournal: journal._id, owner: ownerId }).select("name type").sort({ createdAt: 1 }).lean();
-  let planEntries = [];
-  let plansTruncated = false;
-  if (planners.length) {
-    // newest plans first so a long range keeps the most recent ones; flipped back to chronological afterwards
-    const found = await PlanEntry.find({
-      planner: { $in: planners.map((planner) => planner._id) },
-      owner: ownerId,
-      $or: [
-        { date: { $gte: start, $lte: end } },
-        { scope: "week", date: { $gte: addDays(start, -6), $lt: start } },
-      ],
-    })
-      .sort({ date: -1, createdAt: -1 })
-      .limit(MAX_PLANS + 1)
-      .lean();
-    plansTruncated = found.length > MAX_PLANS;
-    planEntries = found.slice(0, MAX_PLANS).reverse();
-  }
+  // newest plans first so a long range keeps the most recent ones; flipped back to chronological afterwards
+  const foundPlans = await PlanEntry.find({
+    journal: journal._id,
+    owner: ownerId,
+    $or: [
+      { date: { $gte: start, $lte: end } },
+      { scope: "week", date: { $gte: addDays(start, -6), $lt: start } },
+    ],
+  })
+    .sort({ date: -1, createdAt: -1 })
+    .limit(MAX_PLANS + 1)
+    .lean();
+  const plansTruncated = foundPlans.length > MAX_PLANS;
+  const planEntries = foundPlans.slice(0, MAX_PLANS).reverse();
 
   const strategy = htmlToPlainText(journal.context?.strategy ?? "");
   const attributes = (journal.context?.attributes ?? []).map(({ label, type }) => [label, type]);
-  const plansFingerprint = planners.length ? [planners.map((planner) => String(planner._id)), planEntries.map((entry) => [String(entry._id), new Date(entry.updatedAt ?? 0).getTime()])] : [];
+  const plansFingerprint = planEntries.map((entry) => [String(entry._id), new Date(entry.updatedAt ?? 0).getTime()]);
 
   // strategy, custom fields and connected plans without the trades: a change here unlocks a refresh on its own
   const contextHash = crypto.createHash("sha256").update(JSON.stringify({ mode: journal.mode ?? "live", strategy, attributes, plans: plansFingerprint })).digest("hex");
@@ -112,7 +106,6 @@ const loadRange = async ({ ownerId, journalId, start, end }) => {
     rangeTrades,
     priorTrades,
     allTradesToDate,
-    planners,
     planEntries,
     plansTruncated,
     strategyText: strategy.trim(),
@@ -141,7 +134,7 @@ const serialize = (range, saved, access) => ({
   hasStrategyText: Boolean(range.strategyText),
   strategyMinimumLength: MIN_STRATEGY_LENGTH,
   tradeCount: range.rangeTrades.length,
-  planner: { connected: range.planners.length, plans: range.planEntries.length },
+  planning: { plans: range.planEntries.length },
   stats: rangeStats(range.rangeTrades),
   review: saved?.review ?? null,
   model: saved?.model ?? null,

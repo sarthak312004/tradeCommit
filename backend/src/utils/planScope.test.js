@@ -48,10 +48,9 @@ test("weekly plans cover their full week and overlapping ranges", () => {
   assert.equal(planCoversRange(weekly, "2026-10-26", "2026-10-27"), false);
 });
 
-test("the unique weekly index leaves existing daily plans unrestricted", () => {
-  const index = PlanEntry.schema.indexes().find(([, options]) => options.name === "weekly_plan_per_planner_date");
+test("journal plan index supports journal calendar queries without imposing uniqueness on migrated plans", () => {
+  const index = PlanEntry.schema.indexes().find(([keys]) => keys.journal === 1 && keys.date === 1);
   assert.ok(index);
-  assert.deepEqual(index[0], { planner: 1, date: 1 });
-  assert.equal(index[1].unique, true);
-  assert.deepEqual(index[1].partialFilterExpression, { scope: "week" });
+  assert.deepEqual(index[0], { journal: 1, date: 1, scope: 1, createdAt: 1 });
+  assert.notEqual(index[1].unique, true);
 });

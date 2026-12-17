@@ -1,5 +1,6 @@
 import { Journal, MAX_STRATEGY_HTML_LENGTH, MAX_STRATEGY_LENGTH } from "../models/journal.models.js";
 import { Planner } from "../models/planner.models.js";
+import { PlanEntry } from "../models/planEntry.models.js";
 import { Trade } from "../models/trade.models.js";
 import { AiReview } from "../models/aiReview.models.js";
 import { AiRangeReview } from "../models/aiRangeReview.models.js";
@@ -252,7 +253,9 @@ export const deleteJournal = asyncHandler(async (req, res) => {
   await assertOwnedResourceWritable({ user: req.user, Model: Journal, resource: journal, limitKey: "maxJournals", feature: "readonly_journal" });
 
   const trades = await Trade.find({ journal: journal._id, owner: req.user._id });
+  const plans = await PlanEntry.find({ journal: journal._id, owner: req.user._id }).select("images content planner").lean();
   await Trade.deleteMany({ journal: journal._id, owner: req.user._id });
+  await PlanEntry.deleteMany({ journal: journal._id, owner: req.user._id });
   await AiReview.deleteMany({ journal: journal._id, owner: req.user._id });
   await AiRangeReview.deleteMany({ journal: journal._id, owner: req.user._id });
   // planners connected to this journal stay, they just are not connected to anything anymore
@@ -267,6 +270,11 @@ export const deleteJournal = asyncHandler(async (req, res) => {
     ]),
     `trading-journal/${journal._id}`
   );
+  for (const plan of plans) {
+    const urls = [...new Set([...(plan.images ?? []), ...imageUrlsFromHtml(plan.content)])];
+    void deleteImagesFromCloudinary(urls, `trading-journal/${journal._id}/plans`);
+    if (plan.planner) void deleteImagesFromCloudinary(urls, `trade-planner/${plan.planner}`);
+  }
 
   return res.status(200).json(new ApiResponse(200, { journalId }, "Journal deleted successfully"));
 });

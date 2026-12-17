@@ -30,8 +30,7 @@ function Home() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const navOpen = isMobile ? isMobileNavOpen : isSidebarOpen
   const setNavOpen = isMobile ? setIsMobileNavOpen : setIsSidebarOpen
-  // which sidebar create form is open ('journals' | 'planners' | null); lifted here so the big "create" buttons
-  // on the empty pages can open the same forms the sidebar's + buttons do
+  // which sidebar create form is open ('journals' | null); lifted so empty states open the same create form
   const [openFormSection, setOpenFormSection] = useState(null)
   const [isCheckingAuth, setIsCheckingAuth] = useState(true)
   const [isAuthenticated, setIsAuthenticated] = useState(false)

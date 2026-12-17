@@ -26,7 +26,7 @@ export default function CancelDialog({ until, busy, error, onConfirm, onClose })
       >
         <h2 id="cancel-title" className="text-base font-semibold tracking-[-0.02em] text-zinc-900 dark:text-zinc-50">Cancel your subscription?</h2>
         <p id="cancel-body" className="mt-2 text-[13px] leading-6 text-zinc-600 dark:text-zinc-300">
-          {until ? `You keep Pro until ${until}.` : 'You keep Pro until the end of your paid period.'} Your data stays; extra journals/planners become read-only.
+          {until ? `You keep Pro until ${until}.` : 'You keep Pro until the end of your paid period.'} Your data stays; journals beyond your plan limit become read-only.
         </p>
         {error && <p role="alert" className="mt-3 text-xs text-rose-600 dark:text-rose-400">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
