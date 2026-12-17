@@ -178,11 +178,11 @@ function SidebarItemCard({ id, label, noun, Icon, badge, readOnly = false, isSel
 							>
 								{label}
 							</span>
-							{readOnly && (
+							{/* {readOnly && (
 								<span className="block truncate text-[10px] leading-3.5 text-amber-800 dark:text-amber-300">
 									Read-only on Free. Upgrade to edit
 								</span>
-							)}
+							)} */}
 						</span>
 						{badge && (
 							<span className="shrink-0 rounded bg-black/[0.05] px-1.5 text-[10px] leading-4 text-zinc-600 dark:bg-white/[0.07] dark:text-zinc-300">
