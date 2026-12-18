@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import FormDrawer from '../../common/FormDrawer'
 import PropertyRow from '../../common/PropertyRow'
-import ShortcutHint from '../../common/ShortcutHint'
 import DeferredEditor from '../../common/DeferredEditor'
 import WeeklyPlanFields from './WeeklyPlanFields'
-import { ghostFooterButton, primaryFooterButton } from '../../common/formStyles'
+import { ghostFooterButton } from '../../common/formStyles'
 import { CalendarIcon } from '../../../utils/Icons.jsx'
 import { todayKey } from '../../../utils/calendar'
-import { MOD_LABEL } from '../../../hooks/useFormShortcuts'
+import { useDebouncedAutosave } from '../../../hooks/useDebouncedAutosave'
 import { useDeepFocus } from '../../../context/useDeepFocus'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
+import ShortcutHint from '../../common/ShortcutHint'
+import { createClientMutationId } from '../../../utils/clientMutationId'
 import {
   DEFAULT_WEEKLY_SECTIONS, EMPTY_WEEKLY, MAX_TITLE, appendWeeklyPlanHtml, hasWeeklyContent, htmlHasText,
   sanitizeWeekly, sanitizeWeeklySections, weekRangeLabel, weekStartKey, weekTitle, weeklyDraftKey
@@ -33,20 +34,21 @@ const modeButton = (active) => `inline-flex h-7 items-center rounded-md px-2.5 t
  * `initialSections` are the section cards to open on a NEW plan, on top of the default ones (a restored draft wins).
  */
 function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDate, initialSections: requestedSections, quickSection, onSubmit, onDelete, onClose, onUploadImage, guideOverlayActive = false, readOnly = false }) {
+  const [isNewPlan] = useState(() => !initialEntry)
   const [weekStart] = useState(() => initialEntry?.date ?? initialDate ?? weekStartKey(todayKey()))
   const draftKey = weeklyDraftKey(journalId ?? initialEntry?.journalId ?? 'journal', weekStart)
-  const defaultTitle = initialEntry?.title ?? weekTitle(weekStart)
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const savedValues = savedDraft?.values && typeof savedDraft.values === 'object' ? savedDraft.values : {}
-  const initialTitle = typeof savedValues.title === 'string' ? savedValues.title : defaultTitle
+  const initialTitle = typeof savedValues.title === 'string' ? savedValues.title : initialEntry?.title ?? ''
   const initialContent = typeof savedDraft?.content === 'string' ? savedDraft.content : initialEntry?.content ?? ''
   const [initialMode] = useState(() => (quickSection ? 'quick' : initialEntry ? 'full' : savedDraft && isMode(savedDraft.mode) ? savedDraft.mode : 'quick'))
-  const { register, handleSubmit, subscribe } = useForm({ defaultValues: { title: initialTitle } })
+  const { register, subscribe, getValues, watch } = useForm({ defaultValues: { title: initialTitle } })
   const drawerRef = useRef(null)
   const editorRef = useRef(null)
   const editorDraftRef = useRef(initialContent)
   const latestTitleRef = useRef(initialTitle)
   const draftClosedRef = useRef(false)
+  const clientMutationIdRef = useRef(savedDraft?.clientMutationId ?? initialEntry?.clientMutationId ?? createClientMutationId())
   const [initialQuick] = useState(() => sanitizeWeekly(savedDraft?.quick))
   const [initialSections] = useState(() => {
     if (quickSection) {
@@ -62,8 +64,6 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   const quickRef = useRef(initialQuick)
   const sectionsRef = useRef(initialSections)
   const contentTouchedRef = useRef(Boolean(savedDraft))
-  const discardConfirmedRef = useRef(false)
-  const confirmDiscardRef = useRef(false)
   const [mode, setMode] = useState(initialMode)
   const [quick, setQuick] = useState(initialQuick)
   const [sections, setSections] = useState(initialSections)
@@ -71,7 +71,6 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   const [fullHasText, setFullHasText] = useState(() => htmlHasText(initialContent))
   const [isSaving, setIsSaving] = useState(false)
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
-  const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [showRestored, setShowRestored] = useState(Boolean(savedDraft))
   const [submitError, setSubmitError] = useState('')
   const { isEnabled: deepMode, preferences, setPlanHeaderHost } = useDeepFocus()
@@ -84,7 +83,8 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
       content: editorDraftRef.current,
       mode: modeRef.current,
       quick: quickRef.current,
-      sections: sectionsRef.current
+      sections: sectionsRef.current,
+      clientMutationId: clientMutationIdRef.current
     })
   }, [draftKey])
 
@@ -111,12 +111,14 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     quickRef.current = next
     setQuick(next)
     persistDraft()
+    if (latestTitleRef.current?.trim() && !readOnly) scheduleAutosave()
   }
 
   const handleSectionsChange = (next) => {
     sectionsRef.current = next
     setSections(next)
     persistDraft()
+    if (latestTitleRef.current?.trim() && !readOnly) scheduleAutosave()
   }
 
   const openFullEditor = () => {
@@ -133,6 +135,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     setFullHasText(htmlHasText(seed))
     setMode('full')
     persistDraft()
+    if (latestTitleRef.current?.trim() && !readOnly) scheduleAutosave()
   }
 
   // only while the editor is empty: free-form text can't be shown as fields
@@ -144,93 +147,90 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     setSeedHtml('')
     setMode('quick')
     persistDraft()
-  }
-
-  const isDirty = useCallback(() =>
-    (latestTitleRef.current ?? '') !== defaultTitle ||
-    contentTouchedRef.current ||
-    hasWeeklyContent(quickRef.current, sectionsRef.current), [defaultTitle])
-
-  useEffect(() => {
-    const warnBeforeUnload = (event) => {
-      if (!isDirty()) return
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [isDirty])
-
-  const guardClose = () => {
-    if (discardConfirmedRef.current || draftClosedRef.current) return true
-    if (confirmDiscardRef.current) {
-      confirmDiscardRef.current = false
-      setIsConfirmingDiscard(false)
-      return false
-    }
-    if (!isDirty()) return true
-    confirmDiscardRef.current = true
-    setIsConfirmingDelete(false)
-    setIsConfirmingDiscard(true)
-    return false
-  }
-
-  const keepEditing = () => {
-    confirmDiscardRef.current = false
-    setIsConfirmingDiscard(false)
-  }
-
-  const discardAndClose = () => {
-    discardConfirmedRef.current = true
-    drawerRef.current?.close()
+    if (latestTitleRef.current?.trim() && !readOnly) scheduleAutosave()
   }
 
   const handleClose = () => {
+    persistDraft(getValues().title)
+    void flushAutosave()
     draftClosedRef.current = true
-    clearFormDraft(draftKey)
     onClose()
   }
 
   const isBusy = isSaving
 
-  const handleFormSubmit = async (values) => {
-    setSubmitError('')
-    setIsSaving(true)
-    try {
-      const title = values.title.trim() || weekTitle(weekStart)
-      let payload
-      let prepare
-      if (isQuick) {
-        payload = {
-          title,
-          date: weekStart,
-          scope: 'week',
-          content: appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current),
-          images: initialEntry?.images ?? [],
-          removedImages: []
-        }
-      } else {
-        const draft = await editorRef.current.getDraft()
-        payload = { title, date: weekStart, scope: 'week', content: draft.html, images: draft.images, removedImages: draft.removedImages }
-        prepare = draft.prepare
+  const lastSavedSignatureRef = useRef(initialEntry
+    ? JSON.stringify([initialEntry.title, initialEntry.date, initialEntry.content ?? ''])
+    : '')
+  const savePlanSnapshot = useCallback(async () => {
+    if (readOnly) return
+    const title = typeof getValues().title === 'string' ? getValues().title.trim() : ''
+    if (!title) return
+    let payload
+    let prepare
+    if (isQuick) {
+      payload = {
+        title,
+        date: weekStart,
+        scope: 'week',
+        content: appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current),
+        images: initialEntry?.images ?? [],
+        removedImages: [],
+        clientMutationId: clientMutationIdRef.current
       }
-      await onSubmit(payload, prepare)
-      draftClosedRef.current = true
-      editorRef.current?.markSubmitted()
-      clearFormDraft(draftKey)
-      drawerRef.current?.close()
-    } catch (error) {
-      setSubmitError(error.message || 'Could not save this weekly plan. Please try again.')
-      setIsSaving(false)
+    } else {
+      const draft = await editorRef.current.getDraft()
+      payload = {
+        title,
+        date: weekStart,
+        scope: 'week',
+        content: draft.html,
+        images: draft.images,
+        removedImages: draft.removedImages,
+        clientMutationId: clientMutationIdRef.current
+      }
+      prepare = draft.prepare
     }
-  }
+    const signature = JSON.stringify([payload.title, payload.date, payload.content])
+    if (signature === lastSavedSignatureRef.current) return
+    editorRef.current?.markSubmitted()
+    const saved = await onSubmit(payload, prepare)
+    if (!saved?.id) throw new Error('Could not confirm the weekly plan save. Your changes are still available to retry.')
+    lastSavedSignatureRef.current = signature
+    setSubmitError('')
+    const currentTitle = getValues().title?.trim() ?? ''
+    const currentContent = isQuick
+      ? appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current)
+      : editorDraftRef.current
+    if (JSON.stringify([currentTitle, weekStart, currentContent]) === signature) {
+      clearFormDraft(draftKey)
+      if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${journalId}:${saved.id}`)
+    }
+  }, [draftKey, getValues, initialEntry?.images, isNewPlan, isQuick, journalId, onSubmit, readOnly, weekStart])
+  const { schedule: scheduleAutosave, flush: flushAutosave, status: autosaveStatus, error: autosaveError } = useDebouncedAutosave(savePlanSnapshot)
+
+  useEffect(() => {
+    const unsubscribe = subscribe({
+      formState: { values: true },
+      callback: ({ values }) => {
+        latestTitleRef.current = values.title
+        if (values.title?.trim() && !readOnly) scheduleAutosave()
+      }
+    })
+    return unsubscribe
+  }, [readOnly, scheduleAutosave, subscribe])
+
+  useEffect(() => {
+    const savedSignature = JSON.stringify([initialTitle.trim(), weekStart, initialContent])
+    if (savedDraft && initialTitle.trim() && savedSignature !== lastSavedSignatureRef.current && !readOnly) scheduleAutosave()
+  }, [initialContent, initialTitle, readOnly, savedDraft, scheduleAutosave, weekStart])
 
   const handleDelete = async () => {
     setSubmitError('')
     setIsSaving(true)
     try {
+      await flushAutosave()
       await onDelete()
-      draftClosedRef.current = true
       clearFormDraft(draftKey)
       drawerRef.current?.close()
     } catch (error) {
@@ -238,8 +238,6 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
       setIsSaving(false)
     }
   }
-
-  const submitWeeklyForm = (event) => handleSubmit(handleFormSubmit)(event)
 
   const breadcrumb = (
     <>
@@ -249,18 +247,24 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     </>
   )
 
+  const title = watch('title')
+  const autosaveLabel = readOnly
+    ? 'Read-only'
+    : !title?.trim()
+      ? 'Add a title to autosave'
+      : autosaveStatus === 'saving' || autosaveStatus === 'scheduled'
+        ? 'Saving…'
+        : autosaveStatus === 'saved'
+          ? 'Saved'
+          : autosaveStatus === 'error'
+            ? autosaveError
+            : 'Autosaves as you type'
+
   const footer = (
     <>
       <div className="flex items-center gap-2">
-        {isConfirmingDiscard && (
-          <>
-            <span role="alert" className="text-[13px] text-zinc-600 dark:text-zinc-300">Discard this unsaved plan?</span>
-            <button type="button" onClick={keepEditing} className={ghostFooterButton}>Keep editing</button>
-            <button type="button" onClick={discardAndClose} className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 dark:text-rose-300">Discard</button>
-          </>
-        )}
-        {onDelete && !isConfirmingDelete && !isConfirmingDiscard && (
-          <button type="button" onClick={() => setIsConfirmingDelete(true)} disabled={isBusy} className="h-9 rounded-lg px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
+        {onDelete && !isConfirmingDelete && (
+          <button type="button" onClick={() => setIsConfirmingDelete(true)} disabled={isBusy || autosaveStatus === 'saving' || autosaveStatus === 'scheduled'} className="h-9 rounded-lg px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
             Delete
           </button>
         )}
@@ -276,15 +280,16 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
             </button>
           </>
         )}
-        {submitError && !isConfirmingDiscard && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{submitError}</p>}
+        {autosaveStatus === 'error'
+          ? <p role="alert" className="max-w-[360px] text-xs font-medium text-rose-700 dark:text-rose-300">{autosaveError}</p>
+          : submitError && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{submitError}</p>}
       </div>
 
       <div className="flex items-center gap-2">
-        <ShortcutHint className="mr-2 hidden md:block" />
-        <button type="button" onClick={() => drawerRef.current?.close()} className={ghostFooterButton}>Cancel</button>
-        <button type="submit" data-tour="plan-save" disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
-          {isBusy ? 'Saving...' : initialEntry ? 'Save weekly plan' : 'Create weekly plan'}
-        </button>
+        <p role="status" aria-live="polite" className={`text-xs ${autosaveStatus === 'error' ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
+          {autosaveStatus === 'error' ? 'Autosave failed' : autosaveLabel}
+        </p>
+        <ShortcutHint className="shrink-0" />
       </div>
     </>
   )
@@ -297,12 +302,11 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
       deepMode={deepMode}
       deepTheme={preferences.focusTheme}
       headerExtra={<div ref={setPlanHeaderHost} className="flex items-center gap-1" />}
-      onSubmit={submitWeeklyForm}
+      onSubmit={(event) => event.preventDefault()}
       onClose={handleClose}
       footer={footer}
       canClose={!isBusy}
-      canSubmit={!isBusy && !readOnly}
-      onBeforeClose={guardClose}
+      canSubmit={false}
       guideOverlayActive={guideOverlayActive}
     >
       <input
@@ -310,7 +314,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
         aria-label="Plan title"
         autoComplete="off"
         maxLength={MAX_TITLE}
-        placeholder={weekTitle(weekStart)}
+        placeholder={initialEntry ? weekTitle(weekStart) : 'Weekly plan title (required to autosave)'}
         className="w-full bg-transparent text-3xl font-bold tracking-tight text-zinc-900 outline-none placeholder:font-bold placeholder:text-zinc-300 sm:text-4xl sm:leading-tight dark:text-zinc-50 dark:placeholder:text-zinc-700"
       />
 
@@ -319,7 +323,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
           Journal plan
         </span>
         <span className="rounded-md bg-zinc-100 px-2 py-1 font-medium text-zinc-600 dark:bg-white/[0.06] dark:text-zinc-300">Weekly</span>
-        {!initialEntry && (
+        {isNewPlan && (
           <div role="group" aria-label="Writing mode" className="ml-auto inline-flex items-center rounded-lg border border-zinc-200 p-0.5 dark:border-white/[0.10]">
             <button type="button" aria-pressed={isQuick} onClick={openQuickPlan} disabled={!isQuick && fullHasText} title={!isQuick && fullHasText ? 'Clear the editor to switch back to Quick plan' : undefined} className={modeButton(isQuick)}>Quick plan</button>
             <button type="button" aria-pressed={!isQuick} onClick={openFullEditor} className={modeButton(!isQuick)}>Full editor</button>
@@ -364,6 +368,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
             contentTouchedRef.current = true
             setFullHasText(htmlHasText(html))
             persistDraft()
+            if (latestTitleRef.current?.trim() && !readOnly) scheduleAutosave()
           }}
         />
       )}

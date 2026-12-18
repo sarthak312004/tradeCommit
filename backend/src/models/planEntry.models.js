@@ -21,6 +21,10 @@ const planEntrySchema = new mongoose.Schema(
       trim: true,
       maxlength: [120, "Plan title can be at most 120 characters"],
     },
+    clientMutationId: {
+      type: String,
+      maxlength: [128, "Client mutation ID is too long"],
+    },
     content: {
       type: String, // HTML from the rich text editor
       default: "",
@@ -53,6 +57,10 @@ const planEntrySchema = new mongoose.Schema(
 planEntrySchema.index(
   { journal: 1, date: 1, scope: 1, createdAt: 1 },
   { name: "journal_plan_calendar_lookup" }
+);
+planEntrySchema.index(
+  { journal: 1, owner: 1, clientMutationId: 1 },
+  { name: "plan_client_mutation_unique", unique: true, partialFilterExpression: { clientMutationId: { $type: "string" } } }
 );
 
 export const PlanEntry = mongoose.model("PlanEntry", planEntrySchema);

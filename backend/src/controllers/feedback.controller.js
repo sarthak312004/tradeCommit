@@ -31,7 +31,7 @@ export const getFeedbackStatus = asyncHandler(async (req, res) => {
     return res.status(200).json(new ApiResponse(200, { handled: true, shouldPrompt: false }, "Feedback status"));
   }
 
-  const tradeCount = await Trade.countDocuments({ owner: req.user._id });
+  const tradeCount = await Trade.countDocuments({ owner: req.user._id, isDraft: { $ne: true } });
   return res
     .status(200)
     .json(new ApiResponse(200, { handled: false, shouldPrompt: tradeCount >= FEEDBACK_PROMPT_AFTER_TRADES }, "Feedback status"));

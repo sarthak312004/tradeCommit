@@ -12,6 +12,15 @@ const tradeSchema = new mongoose.Schema(
       required: [true, "Asset name is required"],
       trim: true,
     },
+    isDraft: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    clientMutationId: {
+      type: String,
+      maxlength: [128, "Client mutation ID is too long"],
+    },
     quantity: {
       type: Number,
       required: [true, "Quantity is required"],
@@ -72,6 +81,10 @@ const tradeSchema = new mongoose.Schema(
 );
 
 tradeSchema.index({ journal: 1, date: -1 });
+tradeSchema.index(
+  { journal: 1, owner: 1, clientMutationId: 1 },
+  { name: "trade_client_mutation_unique", unique: true, partialFilterExpression: { clientMutationId: { $type: "string" } } }
+);
 
 tradeSchema.virtual("status").get(function () {
   return this.exitPrice == null ? "open" : "closed";

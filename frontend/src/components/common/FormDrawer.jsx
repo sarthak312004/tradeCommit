@@ -10,7 +10,6 @@ const DURATION = 180
 const EDGE_GAP = 12 // gap between the floating panel and the viewport edge (md:p-3)
 const DEFAULT_WIDTH = 860
 const MAX_WIDTH = 1400
-const EXPANDED_WIDTH = 1400 // clamped by max-w-full on small screens
 
 /**
  * Right-hand slide-over panel rendered as a <form>: resizable edge, expand toggle,
@@ -108,6 +107,13 @@ function FormDrawer({ ref, ariaTitle, breadcrumb, onSubmit, onClose, footer, chi
         ref={formRef}
         tabIndex={-1}
         onSubmit={onSubmit}
+        onKeyDownCapture={(event) => {
+          if (canClose && event.key === 'Escape' && event.target.closest?.('[contenteditable="true"]')) {
+            event.preventDefault()
+            event.stopPropagation()
+            requestClose()
+          }
+        }}
         style={{
           width: isFullScreen ? '100vw' : `${drawerWidth}px`,
           height: isFullScreen ? '100dvh' : '100%',
@@ -145,7 +151,7 @@ function FormDrawer({ ref, ariaTitle, breadcrumb, onSubmit, onClose, footer, chi
           </div>
           <div className="flex min-w-0 items-center justify-center gap-2">{headerExtra}</div>
           <div className="flex justify-self-end">
-            <button type="button" onClick={requestClose} aria-label="Close" title="Close" className={iconButtonClass}>
+            <button type="button" onClick={requestClose} disabled={!canClose} aria-label="Close" title="Close" className={iconButtonClass}>
               <CloseIcon className="h-4 w-4" />
             </button>
           </div>

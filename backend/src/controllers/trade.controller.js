@@ -16,7 +16,9 @@ import {
 
 const serializeTrade = (trade) => {
   const direction = trade.direction === "long" ? "Long" : "Short";
-  const quantity = Number(trade.quantity ?? 0);
+  const numericQuantity = Number(trade.quantity ?? 0);
+  const quantity = trade.isDraft && numericQuantity === 0 ? "" : numericQuantity;
+  const entryPrice = trade.isDraft && Number(trade.entryPrice) === 0 ? "" : trade.entryPrice;
 
   return {
     id: String(trade._id),
@@ -27,18 +29,20 @@ const serializeTrade = (trade) => {
     qty: quantity,
     direction,
     side: direction,
-    entry: trade.entryPrice,
-    entryPrice: trade.entryPrice,
+    entry: entryPrice,
+    entryPrice,
     exit: trade.exitPrice ?? "",
     exitPrice: trade.exitPrice ?? "",
     stopLoss: trade.stopLoss ?? "",
     analysis: trade.analysis ?? "",
     images: Array.isArray(trade.images) ? trade.images : [],
+    isDraft: trade.isDraft === true,
+    ...(trade.clientMutationId ? { clientMutationId: trade.clientMutationId } : {}),
     customFields: Array.isArray(trade.customFields)
       ? trade.customFields.map(({ key, label, type, value, options }) => ({ key, label, type, value, ...(options ? { options } : {}) }))
       : [],
-    status: trade.exitPrice == null ? "Open" : "Closed",
-    pnl: trade.exitPrice == null ? "$0" : `$${((trade.exitPrice - trade.entryPrice) * (trade.direction === "short" ? -1 : 1) * quantity).toFixed(2)}`,
+    status: trade.isDraft ? "Draft" : trade.exitPrice == null ? "Open" : "Closed",
+    pnl: trade.isDraft ? null : trade.exitPrice == null ? "$0" : `$${((trade.exitPrice - trade.entryPrice) * (trade.direction === "short" ? -1 : 1) * numericQuantity).toFixed(2)}`,
     createdAt: trade.createdAt ? new Date(trade.createdAt).toISOString() : new Date().toISOString(),
     updatedAt: trade.updatedAt ? new Date(trade.updatedAt).toISOString() : new Date().toISOString(),
   };
@@ -55,7 +59,7 @@ const getTradeImages = (trade) => [...new Set([
 const removedImageUrlsFromBody = (body) =>
   Array.isArray(body?.removedImages) ? body.removedImages.filter((url) => typeof url === "string") : [];
 
-const parseTradePayload = (body) => {
+export const parseTradePayload = (body) => {
   const fullBody = body ?? {};
   const rawDirection = fullBody.direction ?? fullBody.side ?? "Long";
   const direction = String(rawDirection).toLowerCase();
@@ -66,13 +70,15 @@ const parseTradePayload = (body) => {
   const exitPrice = fullBody.exit ?? fullBody.exitPrice ?? "";
   const stopLoss = fullBody.stopLoss ?? "";
   const analysis = typeof fullBody.analysis === "string" ? fullBody.analysis : "";
+  const isDraft = fullBody.isDraft === true;
+  const clientMutationId = fullBody.clientMutationId;
   const imagesFromBody = Array.isArray(fullBody.images) ? fullBody.images : [];
   const extractedImages = Array.from(new Set(imageUrlsFromHtml(analysis)
     .concat(imagesFromBody.filter((image) => typeof image === "string" && image.trim()))
     .map((image) => image.trim())
     .filter(Boolean)));
 
-  if (!Number.isFinite(quantity) || quantity <= 0) {
+  if (!Number.isFinite(quantity) || quantity < 0 || (!isDraft && quantity <= 0)) {
     throw new ApiError(400, "Quantity must be greater than zero");
   }
   if (!Number.isFinite(entryPrice) || entryPrice < 0) {
@@ -86,6 +92,13 @@ const parseTradePayload = (body) => {
   }
   if (!["long", "short"].includes(direction)) {
     throw new ApiError(400, "Direction must be long or short");
+  }
+  if (clientMutationId !== undefined && (
+    typeof clientMutationId !== "string" ||
+    clientMutationId.length > 128 ||
+    !/^[A-Za-z0-9_-]+$/.test(clientMutationId)
+  )) {
+    throw new ApiError(400, "A valid client mutation ID is required");
   }
 
   // null (not undefined) so that clearing the exit on edit re-opens the trade instead of keeping the old exit
@@ -116,6 +129,8 @@ const parseTradePayload = (body) => {
     stopLoss: parsedStopLoss,
     analysis: analysis.trim(),
     images: extractedImages,
+    isDraft,
+    ...(clientMutationId ? { clientMutationId } : {}),
     customFields: parseCustomFields(fullBody.customFields),
   };
 };
@@ -177,28 +192,55 @@ export const createTrade = asyncHandler(async (req, res) => {
   await assertOwnedResourceWritable({ user: req.user, Model: Journal, resource: journal, limitKey: "maxJournals", feature: "readonly_journal" });
   const parsed = parseTradePayload(req.body);
 
-  const trade = await Trade.create({
-    ...parsed,
-    owner: req.user._id,
-    journal: journal._id,
-  });
+  let trade = parsed.clientMutationId
+    ? await Trade.findOne({ journal: journal._id, owner: req.user._id, clientMutationId: parsed.clientMutationId })
+    : null;
+  let wasCreated = false;
+  let wasDraft = trade?.isDraft === true;
+  if (!trade) {
+    try {
+      trade = await Trade.create({
+        ...parsed,
+        owner: req.user._id,
+        journal: journal._id,
+      });
+      wasCreated = true;
+    } catch (error) {
+      if (error?.code !== 11000 || !parsed.clientMutationId) throw error;
+      trade = await Trade.findOne({ journal: journal._id, owner: req.user._id, clientMutationId: parsed.clientMutationId });
+      if (!trade) throw error;
+      wasDraft = trade.isDraft === true;
+    }
+  }
 
+  const previousImages = wasCreated ? [] : getTradeImages(trade);
+  if (!wasCreated) {
+    Object.assign(trade, parsed);
+    await trade.save();
+  }
   const retainedImages = new Set(parsed.images);
   void deleteImagesFromCloudinary(
-    removedImageUrlsFromBody(req.body).filter((url) => !retainedImages.has(url)),
+    [
+      ...previousImages.filter((url) => !retainedImages.has(url)),
+      ...removedImageUrlsFromBody(req.body).filter((url) => !retainedImages.has(url)),
+    ],
     `trading-journal/${journal._id}`
   );
 
-  try {
-    await recordNewTrade(req.user._id, parsed, trade._id);
-  } catch (error) {
-    console.error("mentor progress update failed", error);
+  if ((wasCreated || wasDraft) && !parsed.isDraft) {
+    try {
+      await recordNewTrade(req.user._id, parsed, trade._id);
+    } catch (error) {
+      console.error("mentor progress update failed", error);
+    }
+    await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.TRADE_LOGGED, "trade creation");
+  } else if (wasDraft !== parsed.isDraft && parsed.isDraft) {
+    await reconcileOnboardingActionsSafely(req.user._id, "trade draft conversion");
   }
-  await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.TRADE_LOGGED, "trade creation");
 
   return res
-    .status(201)
-    .json(new ApiResponse(201, serializeTrade(trade), "Trade logged successfully"));
+    .status(wasCreated ? 201 : 200)
+    .json(new ApiResponse(wasCreated ? 201 : 200, serializeTrade(trade), wasCreated ? "Trade logged successfully" : "Trade already saved"));
 });
 
 export const updateTrade = asyncHandler(async (req, res) => {
@@ -223,6 +265,7 @@ export const updateTrade = asyncHandler(async (req, res) => {
 
   const previousImages = getTradeImages(trade);
   const parsed = parseTradePayload(req.body);
+  const wasDraft = trade.isDraft === true;
   const retainedImages = new Set(parsed.images);
   Object.assign(trade, parsed);
   await trade.save();
@@ -234,6 +277,19 @@ export const updateTrade = asyncHandler(async (req, res) => {
     ],
     `trading-journal/${journal._id}`
   );
+
+  if (wasDraft !== trade.isDraft) {
+    if (trade.isDraft) {
+      await reconcileOnboardingActionsSafely(req.user._id, "trade draft conversion");
+    } else {
+      try {
+        await recordNewTrade(req.user._id, parsed, trade._id);
+      } catch (error) {
+        console.error("mentor progress update failed", error);
+      }
+      await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.TRADE_LOGGED, "trade draft completion");
+    }
+  }
 
   return res
     .status(200)

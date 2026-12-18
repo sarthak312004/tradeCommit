@@ -49,6 +49,8 @@ const normalizeTradeForBackend = (trade) => {
         ])],
         customFields: Array.isArray(trade.customFields) ? trade.customFields : [],
         removedImages: Array.isArray(trade.removedImages) ? trade.removedImages : [],
+        isDraft: trade.isDraft === true,
+        ...(trade.clientMutationId ? { clientMutationId: trade.clientMutationId } : {}),
     }
 }
 
@@ -68,28 +70,36 @@ const normalizeAutoLog = (autoLog) => ({
     lastMessage: autoLog?.lastMessage || "",
 })
 
-const normalizeTradeForFrontend = (trade) => ({
-    id: trade.id ?? trade._id,
-    symbol: trade.symbol ?? trade.assetName ?? "",
-    assetName: trade.assetName ?? trade.symbol ?? "",
-    date: trade.date ?? "",
-    quantity: Number(trade.quantity ?? trade.qty ?? 0),
-    qty: Number(trade.quantity ?? trade.qty ?? 0),
-    direction: trade.direction ?? trade.side ?? "Long",
-    side: trade.side ?? trade.direction ?? "Long",
-    entry: trade.entry ?? trade.entryPrice ?? "",
-    entryPrice: trade.entryPrice ?? trade.entry ?? "",
-    exit: trade.exit ?? trade.exitPrice ?? "",
-    exitPrice: trade.exitPrice ?? trade.exit ?? "",
-    stopLoss: trade.stopLoss ?? "",
-    analysis: trade.analysis ?? "",
-    images: Array.isArray(trade.images) ? trade.images : [],
-    customFields: Array.isArray(trade.customFields) ? trade.customFields : [],
-    status: trade.status ?? ((trade.exit == null || trade.exit === "") ? "Open" : "Closed"),
-    pnl: trade.pnl ?? "$0",
-    createdAt: trade.createdAt ?? new Date().toISOString(),
-    updatedAt: trade.updatedAt ?? new Date().toISOString(),
-})
+const normalizeTradeForFrontend = (trade) => {
+    const rawQuantity = trade.quantity ?? trade.qty ?? 0
+    const quantity = trade.isDraft && Number(rawQuantity) === 0 ? "" : Number(rawQuantity)
+    const rawEntry = trade.entry ?? trade.entryPrice ?? ""
+    const entry = trade.isDraft && Number(rawEntry) === 0 ? "" : rawEntry
+    return {
+        id: trade.id ?? trade._id,
+        symbol: trade.symbol ?? trade.assetName ?? "",
+        assetName: trade.assetName ?? trade.symbol ?? "",
+        date: trade.date ?? "",
+        quantity,
+        qty: quantity,
+        direction: trade.direction ?? trade.side ?? "Long",
+        side: trade.side ?? trade.direction ?? "Long",
+        entry,
+        entryPrice: entry,
+        exit: trade.exit ?? trade.exitPrice ?? "",
+        exitPrice: trade.exitPrice ?? trade.exit ?? "",
+        stopLoss: trade.stopLoss ?? "",
+        analysis: trade.analysis ?? "",
+        images: Array.isArray(trade.images) ? trade.images : [],
+        customFields: Array.isArray(trade.customFields) ? trade.customFields : [],
+        isDraft: trade.isDraft === true,
+        ...(trade.clientMutationId ? { clientMutationId: trade.clientMutationId } : {}),
+        status: trade.isDraft ? "Draft" : trade.status ?? ((trade.exit == null || trade.exit === "") ? "Open" : "Closed"),
+        pnl: trade.isDraft ? null : trade.pnl ?? "$0",
+        createdAt: trade.createdAt ?? new Date().toISOString(),
+        updatedAt: trade.updatedAt ?? new Date().toISOString(),
+    }
+}
 
 const saveErrorText = (error, fallback) =>
     error instanceof TypeError ? "Can't reach the server. Check your connection and retry." : error?.message || fallback
@@ -119,6 +129,7 @@ function JournalContextProvider({children}){
     const [isLoading, setIsLoading] = useState(true)
     // retry / discard handlers of trades whose save is running or failed, by trade id
     const tradeSyncRef = useRef(new Map())
+    const tradeMutationRef = useRef(new Map())
 
     useEffect(() => {
         journalsRef.current = journals
@@ -379,8 +390,14 @@ function JournalContextProvider({children}){
     // the card is swapped for the saved trade in place. If anything fails the card stays, marked with Retry / Discard.
     // `onSaved(created)` is optional and runs only once the server has confirmed the trade (also after a Retry),
     // never for the optimistic card.
-    const addTrade = (journalId, trade, { prepare, onSaved } = {}) => {
+    const addTrade = (journalId, trade, options = {}) => {
+        const mutationId = options.clientMutationId ?? trade.clientMutationId
+        const existingTempId = mutationId ? tradeMutationRef.current.get(mutationId) : null
+        const existingSync = existingTempId ? tradeSyncRef.current.get(existingTempId) : null
+        if (existingSync?.updateAndRetry) return existingSync.updateAndRetry(trade, options)
+
         const tempId = `${TEMP_PREFIX}trade-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+        const latestRef = { trade, options }
         const placeholder = {
             ...normalizeTradeForFrontend({ ...trade, id: tempId, createdAt: new Date().toISOString() }),
             syncState: "saving",
@@ -390,10 +407,16 @@ function JournalContextProvider({children}){
             journal.id === journalId ? { ...journal, trades: [placeholder, ...journal.trades], updated: "Just now" } : journal
         )))
 
-        const save = async () => {
-            patchTrade(journalId, tempId, { syncState: "saving", syncError: "" })
+        const save = async (nextTrade = latestRef.trade, nextOptions = latestRef.options) => {
+            latestRef.trade = nextTrade
+            latestRef.options = nextOptions
+            patchTrade(journalId, tempId, {
+                ...normalizeTradeForFrontend({ ...nextTrade, id: tempId }),
+                syncState: "saving",
+                syncError: ""
+            })
             try {
-                const ready = prepare ? await prepare() : trade
+                const ready = nextOptions.prepare ? await nextOptions.prepare() : nextTrade
                 const response = await fetch(`${API_BASE}/${journalId}/trades`, {
                     method: "POST",
                     credentials: "include",
@@ -402,10 +425,11 @@ function JournalContextProvider({children}){
                 })
                 const created = normalizeTradeForFrontend(await readJson(response))
                 tradeSyncRef.current.delete(tempId)
+                if (mutationId) tradeMutationRef.current.delete(mutationId)
                 patchTrade(journalId, tempId, () => created)
                 refreshProfile()
                 try {
-                    onSaved?.(created)
+                    latestRef.options.onSaved?.(created)
                 } catch (callbackError) {
                     console.error('Trade saved, but the saved-callback failed:', callbackError)
                 }
@@ -418,10 +442,15 @@ function JournalContextProvider({children}){
 
         tradeSyncRef.current.set(tempId, {
             retry: save,
-            discard: () => setJournals((current) => current.map((journal) => (
-                journal.id === journalId ? { ...journal, trades: journal.trades.filter((item) => item.id !== tempId) } : journal
-            ))),
+            updateAndRetry: (nextTrade, nextOptions) => save(nextTrade, nextOptions),
+            discard: () => {
+                if (mutationId) tradeMutationRef.current.delete(mutationId)
+                setJournals((current) => current.map((journal) => (
+                    journal.id === journalId ? { ...journal, trades: journal.trades.filter((item) => item.id !== tempId) } : journal
+                )))
+            },
         })
+        if (mutationId) tradeMutationRef.current.set(mutationId, tempId)
         return save()
     }
 

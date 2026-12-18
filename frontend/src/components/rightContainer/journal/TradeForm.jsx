@@ -1,24 +1,23 @@
 import { badgeBase, badgeTone, dotTone } from '../../common/controlStyles'
-import { dateInputClass, footerClass, ghostFooterButton, iconButtonClass, inputClass, numberInputClass, primaryFooterButton } from '../../common/formStyles'
+import { dateInputClass, footerClass, iconButtonClass, inputClass, numberInputClass } from '../../common/formStyles'
 import { useEffect, useRef, useState } from 'react'
 import { useFieldArray, useForm } from 'react-hook-form'
 import { formatMoney, formatR, getTradePnl, getTradeR, toneOf } from '../../../utils/tradeAnalytics'
 import { DEFAULT_CURRENCY } from '../../../utils/currencies'
 import { FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_FIELD_OPTIONS, makeFieldKey, toFormField } from '../../../utils/customFields'
-import { MOD_LABEL, useFormShortcuts } from '../../../hooks/useFormShortcuts'
+import { useFormShortcuts } from '../../../hooks/useFormShortcuts'
+import { useDebouncedAutosave } from '../../../hooks/useDebouncedAutosave'
 import { todayKey } from '../../../utils/calendar'
 import { useLivePrice } from '../../../hooks/useLivePrice'
 import { useSymbolSearch } from '../../../hooks/useSymbolSearch'
-import ShortcutHint from '../../common/ShortcutHint'
 import DeferredEditor from '../../common/DeferredEditor'
 import { useDrawerMotion } from '../../common/useDrawerMotion'
 import SymbolSuggestions from './SymbolSuggestions'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
-import { readQuickLog, shouldKeepFormOpen, writeQuickLog } from '../../../utils/quickLog'
+import { createClientMutationId } from '../../../utils/clientMutationId'
 import { TrashIcon } from '../../../utils/Icons.jsx'
 import { hoverRevealClass, tagToneClass } from './tagStyles'
-
-const QUICK_LOG_TIP = 'Keep the form open after saving a new trade.'
+import ShortcutHint from '../../common/ShortcutHint'
 
 // built when the form opens, in local time (UTC would show yesterday for Indian users before 5:30 am)
 const getDefaultValues = () => ({
@@ -271,18 +270,11 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const draftKey = `tradecommit:trade-form-draft:${journalId}:${initialTrade?.id ?? 'new'}`
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const analysisDraftRef = useRef(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
-  const [quickLog, setQuickLog] = useState(readQuickLog) // browser-only preference, off until switched on
-  // Quick Log starts the next trade with a brand-new editor: `editorKey` remounts it (so its screenshot bookkeeping
-  // belongs to one trade only) and `editorSeed` is the text it starts with (empty after a reset, never the old draft).
-  const [editorSeed, setEditorSeed] = useState(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
-  const [editorKey, setEditorKey] = useState(0)
-  const [resetNonce, setResetNonce] = useState(0)
+  const [editorSeed] = useState(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
   const [draftReady, setDraftReady] = useState(false)
   const [drawerWidth, setDrawerWidth] = useState(DEFAULT_WIDTH)
   const [expanded, setExpanded] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
-  const [isSaving, setIsSaving] = useState(false)
-  const [submitError, setSubmitError] = useState('')
   const [addMenuOpen, setAddMenuOpen] = useState(false)
   const [picked, setPicked] = useState(null) // suggestion chosen from the asset-name dropdown
   const [searchOpen, setSearchOpen] = useState(false)
@@ -290,7 +282,9 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const [flashed, setFlashed] = useState({}) // fields that were just auto-filled
   const [reduceMotion] = useState(() => respectReducedMotion && typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   const editorRef = useRef(null) // the TiptapEditor (text, screenshots, dictation all live inside it)
-  const isSavingRef = useRef(false) // blocks a second submit (e.g. Enter key) while saving
+  const clientMutationIdRef = useRef(savedDraft?.clientMutationId ?? initialTrade?.clientMutationId ?? createClientMutationId())
+  const revisionRef = useRef(0)
+  const lastSavedSignatureRef = useRef('')
   const isResizingRef = useRef(false)
   const closeTimerRef = useRef(null)
   const formRef = useRef(null)
@@ -307,8 +301,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const stopManualRef = useRef(Boolean(initialTrade)) // true once the user typed the stop loss themselves
   const autoStopRef = useRef(null) // { price, distance } the automatic stop loss is based on
   const templateRef = useRef(templateFields) // fields of the latest trade, read once when the form opens
-  const latestTemplateRef = useRef(templateFields) // always the current one: the next Quick Log trade starts from it
-  const { register, handleSubmit, setValue, getValues, reset, watch, control, formState: { errors } } = useForm({ defaultValues: getDefaultValues() })
+  const { register, setValue, getValues, reset, watch, subscribe, control, formState: { errors } } = useForm({ defaultValues: getDefaultValues() })
   const { fields: customFields, append: appendCustomField, remove: removeCustomField } = useFieldArray({ control, name: 'customFields' })
 
   const duration = reduceMotion ? 0 : DURATION
@@ -318,6 +311,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const direction = live.direction
   const draftPnl = getTradePnl(live)
   const draftR = getTradeR(live)
+  const isDraftTrade = !(Number(live.quantity) > 0 && String(live.entry ?? '').trim() && Number.isFinite(Number(live.entry)) && Number(live.entry) >= 0)
   const draftRisk = (() => {
     const entry = Number(live.entry)
     const stop = Number(live.stopLoss)
@@ -362,40 +356,11 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   }, [initialTrade, initialDate, reset, savedDraft])
 
   useEffect(() => {
-    latestTemplateRef.current = templateFields
-  })
-
-  // Quick Log: the submitted trade has been captured and handed to the save pipeline, so start the next one.
-  // Runs after the render that followed the submit (the new card and its properties are known by then). The
-  // saving guard stays up until here, so a second Ctrl/Cmd+Enter cannot submit the old values again.
-  useEffect(() => {
-    if (resetNonce === 0) return
-    entryManualRef.current = false
-    filledForRef.current = null
-    stopManualRef.current = false
-    qtyManualRef.current = false
-    qtyFromMemoryRef.current = false
-    autoStopRef.current = null
-    reset({ ...getDefaultValues(), customFields: latestTemplateRef.current.map(toFormField) })
-    clearFormDraft(draftKey) // the saved trade must never come back as an unsaved draft
-    setPicked(null)
-    setSearchOpen(false)
-    setActiveSuggestion(-1)
-    setFlashed({})
-    setSubmitError('')
-    isSavingRef.current = false
-    setIsSaving(false)
-    symbolInputRef.current?.focus()
-  }, [resetNonce, reset, draftKey])
-
-  useEffect(() => {
-    if (!draftReady) return undefined
-    const timer = setTimeout(() => writeFormDraft(draftKey, { values: live, analysis: analysisDraftRef.current }), 200)
-    return () => clearTimeout(timer)
-  }, [draftKey, draftReady, live])
-
-  useEffect(() => {
-    const flushSave = () => writeFormDraft(draftKey, { values: getValues(), analysis: analysisDraftRef.current })
+    const flushSave = () => writeFormDraft(draftKey, {
+      values: getValues(),
+      analysis: analysisDraftRef.current,
+      clientMutationId: clientMutationIdRef.current
+    })
     window.addEventListener('pagehide', flushSave)
     return () => {
       window.removeEventListener('pagehide', flushSave)
@@ -483,7 +448,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   }
 
   const handleSymbolKeyDown = (event) => {
-    if (event.isComposing || event.ctrlKey || event.metaKey) return // Ctrl/Cmd+Enter still saves the form
+    if (event.isComposing || event.ctrlKey || event.metaKey) return
     if (event.key === 'ArrowDown' && suggestionsOpen) {
       event.preventDefault()
       setActiveSuggestion((index) => (index + 1) % suggestions.length)
@@ -586,7 +551,12 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   // slide-out, then let the parent unmount the form
   const requestClose = () => {
     if (closeTimerRef.current) return
-    clearFormDraft(draftKey)
+    writeFormDraft(draftKey, {
+      values: getValues(),
+      analysis: analysisDraftRef.current,
+      clientMutationId: clientMutationIdRef.current
+    })
+    void flushAutosave()
     slideOut()
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null
@@ -605,98 +575,110 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
     }
   }, [])
 
-  // Esc closes the form, Ctrl/Cmd + Enter saves it (both are off while it is already saving)
-  useFormShortcuts({ formRef, onEscape: requestClose, canClose: !isSaving, canSubmit: !isSaving })
-
-  // The form closes the moment you save. The card appears in the journal right away and the rest (finishing
-  // screenshot uploads, then sending the trade) continues in the background; see addTrade / updateTrade in
-  // journalContextProvider. Everything is read from the editor here, because the editor goes away with the form.
-  const handleFormSubmit = async (values) => {
-    if (isSavingRef.current) return
-    isSavingRef.current = true
-
+  const saveTradeSnapshot = async () => {
+    if (!draftReady) return
+    const values = getValues()
+    const normalizedSymbol = String(values.symbol ?? '').trim().toUpperCase()
+    if (!normalizedSymbol) return
+    const saveRevision = revisionRef.current
     const normalizedQuantity = String(values.quantity ?? '').trim()
     const normalizedEntry = String(values.entry ?? '').trim()
     const normalizedExit = String(values.exit ?? '').trim()
     const normalizedStopLoss = String(values.stopLoss ?? '').trim()
-    const normalizedSymbol = String(values.symbol ?? '').trim().toUpperCase()
-
-    setSubmitError('')
-    setIsSaving(true)
-    try {
-      // text + screenshots as they are right now (local previews included). `draft.prepare()` finishes the uploads later.
-      const draft = await editorRef.current.getDraft()
-
-      const cleanCustomFields = (values.customFields ?? []).map((field) => ({
-        key: field.key,
-        type: field.type,
-        label: String(field.label ?? '').trim() || (FIELD_TYPES[field.type] ?? FIELD_TYPES.text).label,
-        value: field.type === 'checkbox'
-          ? Boolean(field.value)
-          : field.type === 'multiSelect'
-            ? Array.isArray(field.value) ? [...field.value] : []
-            : field.value ?? '',
-        ...(field.type === 'multiSelect' ? { options: field.options ?? [] } : {})
-      }))
-
-      const payload = {
-        ...values,
-        risk: undefined, // sizing helper only
-        analysis: draft.html,
-        images: draft.images,
-        removedImages: draft.removedImages,
-        customFields: cleanCustomFields,
-        symbol: normalizedSymbol,
-        assetName: normalizedSymbol,
-        quantity: normalizedQuantity,
-        qty: normalizedQuantity,
-        entry: normalizedEntry,
-        entryPrice: normalizedEntry,
-        exit: normalizedExit,
-        exitPrice: normalizedExit,
-        stopLoss: normalizedStopLoss,
-        side: values.direction,
-        direction: values.direction,
-        pnl: '$0',
-        status: normalizedExit ? 'Closed' : 'Open',
-        date: values.date || todayKey()
+    const draft = await editorRef.current.getDraft()
+    const cleanCustomFields = (values.customFields ?? []).map((field) => ({
+      key: field.key,
+      type: field.type,
+      label: String(field.label ?? '').trim() || (FIELD_TYPES[field.type] ?? FIELD_TYPES.text).label,
+      value: field.type === 'checkbox'
+        ? Boolean(field.value)
+        : field.type === 'multiSelect'
+          ? Array.isArray(field.value) ? [...field.value] : []
+          : field.value ?? '',
+      ...(field.type === 'multiSelect' ? { options: field.options ?? [] } : {})
+    }))
+    const completeTrade = Number.isFinite(Number(normalizedQuantity)) &&
+      Number(normalizedQuantity) > 0 &&
+      normalizedEntry !== '' &&
+      Number.isFinite(Number(normalizedEntry)) &&
+      Number(normalizedEntry) >= 0
+    const payload = {
+      ...values,
+      risk: undefined,
+      analysis: draft.html,
+      images: draft.images,
+      removedImages: draft.removedImages,
+      customFields: cleanCustomFields,
+      symbol: normalizedSymbol,
+      assetName: normalizedSymbol,
+      quantity: normalizedQuantity,
+      qty: normalizedQuantity,
+      entry: normalizedEntry,
+      entryPrice: normalizedEntry,
+      exit: normalizedExit,
+      exitPrice: normalizedExit,
+      stopLoss: normalizedStopLoss,
+      side: values.direction,
+      direction: values.direction,
+      isDraft: !completeTrade,
+      clientMutationId: clientMutationIdRef.current,
+      pnl: completeTrade && normalizedExit ? undefined : '$0',
+      status: !completeTrade ? 'Draft' : normalizedExit ? 'Closed' : 'Open',
+      date: values.date || todayKey()
+    }
+    const signature = JSON.stringify(payload)
+    if (signature === lastSavedSignatureRef.current) return
+    const prepare = async () => {
+      const finished = await draft.prepare()
+      return { ...payload, analysis: finished.html, images: finished.images, removedImages: finished.removedImages }
+    }
+    editorRef.current?.markSubmitted()
+    const saved = await onSubmit(payload, {
+      prepare,
+      autoSave: true,
+      clientMutationId: clientMutationIdRef.current,
+      onSaved: () => {
+        if (revisionRef.current !== saveRevision && String(getValues('symbol') ?? '').trim()) scheduleAutosave()
       }
-
-      // Runs in the background before the trade is sent: waits for screenshots that were still uploading and
-      // swaps their local previews for hosted URLs. Safe to run again on "Retry" (finished uploads are reused,
-      // failed ones are uploaded again from the original file).
-      const prepare = async () => {
-        const finished = await draft.prepare()
-        return { ...payload, analysis: finished.html, images: finished.images, removedImages: finished.removedImages }
-      }
-
-      if (normalizedSymbol && Number(normalizedQuantity) > 0) rememberQuantity(normalizedSymbol, normalizedQuantity)
-
-      editorRef.current.markSubmitted() // the card may show a local preview until the hosted copy replaces it
-      // Quick Log only applies to a NEW trade; saving an edit always closes the form as before.
-      const keepOpen = shouldKeepFormOpen({ quickLog, isEditing: Boolean(initialTrade) })
-      Promise.resolve(onSubmit(payload, keepOpen ? { prepare, quickLog: true } : { prepare })).catch(() => {}) // failures are shown on the trade card
-      if (keepOpen) {
-        // everything above is already captured in `payload` and `draft`, so the form can be reset now
-        analysisDraftRef.current = ''
-        setEditorSeed('')
-        setEditorKey((key) => key + 1)
-        setResetNonce((nonce) => nonce + 1)
-      } else {
-        requestClose()
-      }
-    } catch (error) {
-      setSubmitError(error.message || 'Could not save this trade. Please try again.')
-      isSavingRef.current = false
-      setIsSaving(false)
+    })
+    if (!saved?.id) throw new Error('Trade autosave failed. Retry the trade card to reconnect, then continue editing.')
+    lastSavedSignatureRef.current = signature
+    if (completeTrade && normalizedSymbol && Number(normalizedQuantity) > 0) rememberQuantity(normalizedSymbol, normalizedQuantity)
+    if (revisionRef.current === saveRevision) {
+      clearFormDraft(draftKey)
+      if (!initialTrade) clearFormDraft(`tradecommit:trade-form-draft:${journalId}:${saved.id}`)
     }
   }
+  const { schedule: scheduleAutosave, flush: flushAutosave, status: autosaveStatus, error: autosaveError } = useDebouncedAutosave(saveTradeSnapshot)
 
-  const toggleQuickLog = () => {
-    const next = !quickLog
-    setQuickLog(next)
-    writeQuickLog(next)
-  }
+  useEffect(() => {
+    if (!draftReady) return undefined
+    let saveTimer
+    const flushDraft = (values = getValues()) => writeFormDraft(draftKey, {
+      values,
+      analysis: analysisDraftRef.current,
+      clientMutationId: clientMutationIdRef.current
+    })
+    const unsubscribe = subscribe({
+      formState: { values: true },
+      callback: ({ values }) => {
+        revisionRef.current += 1
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(() => flushDraft(values), 200)
+        if (String(values.symbol ?? '').trim()) scheduleAutosave()
+      }
+    })
+    return () => {
+      clearTimeout(saveTimer)
+      unsubscribe()
+    }
+  }, [draftKey, draftReady, getValues, scheduleAutosave, subscribe])
+
+  useEffect(() => {
+    if (draftReady && savedDraft && String(getValues('symbol') ?? '').trim()) scheduleAutosave()
+  }, [draftReady, getValues, savedDraft, scheduleAutosave])
+
+  useFormShortcuts({ formRef, onEscape: requestClose, canClose: true, canSubmit: false })
 
   const symbolField = register('symbol', {
     required: 'Asset name is required',
@@ -720,7 +702,14 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
       <form
         ref={formRef}
         tabIndex={-1}
-        onSubmit={handleSubmit(handleFormSubmit)}
+        onSubmit={(event) => event.preventDefault()}
+        onKeyDownCapture={(event) => {
+          if (event.key === 'Escape' && event.target.closest?.('[contenteditable="true"]')) {
+            event.preventDefault()
+            event.stopPropagation()
+            requestClose()
+          }
+        }}
         style={{
           width: `${expanded ? EXPANDED_WIDTH : drawerWidth}px`,
           // no width easing while the user drags the edge, otherwise it feels laggy
@@ -765,24 +754,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <span title={initialTrade ? `${QUICK_LOG_TIP} Saving an edit always closes the form.` : QUICK_LOG_TIP} className="inline-flex">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={quickLog}
-                aria-describedby="quick-log-tip"
-                onClick={toggleQuickLog}
-                disabled={Boolean(initialTrade)}
-                className="group/ql inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:bg-zinc-100 focus-visible:text-zinc-900 disabled:pointer-events-none disabled:opacity-50 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100 dark:focus-visible:bg-white/[0.06] dark:focus-visible:text-zinc-100"
-              >
-                <span aria-hidden="true" className={`relative inline-flex h-3.5 w-6 shrink-0 items-center rounded-full transition-colors duration-150 ${quickLog ? 'bg-emerald-600 dark:bg-emerald-400' : 'bg-zinc-300 dark:bg-zinc-600'}`}>
-                  <span className={`absolute left-0.5 h-2.5 w-2.5 rounded-full shadow-sm transition-transform duration-150 ${quickLog ? 'translate-x-2.5 bg-white dark:bg-zinc-900' : 'translate-x-0 bg-white dark:bg-zinc-200'}`} />
-                </span>
-                <span className={quickLog ? 'text-zinc-900 dark:text-zinc-100' : ''}>Quick Log</span>
-              </button>
-              <span id="quick-log-tip" className="sr-only">{QUICK_LOG_TIP}</span>
-            </span>
-            <button type="button" onClick={requestClose} disabled={isSaving} aria-label="Close trade form" title="Close" className={iconButtonClass}>
+            <button type="button" onClick={requestClose} aria-label="Close trade form" title="Close" className={iconButtonClass}>
               <Icon name="x" size={16} />
             </button>
           </div>
@@ -851,20 +823,20 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
 
             <div className="flex flex-wrap items-center gap-2" aria-live="polite">
               <span className="inline-flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400">
-                <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${isDraftClosed ? dotTone.neutral : dotTone.open}`} />
-                {isDraftClosed ? 'Closed' : 'Open'}
+                <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${isDraftTrade || isDraftClosed ? dotTone.neutral : dotTone.open}`} />
+                {isDraftTrade ? 'Draft' : isDraftClosed ? 'Closed' : 'Open'}
               </span>
-              {draftPnl !== null && (
+              {!isDraftTrade && draftPnl !== null && (
                 <span className={`${badgeBase} font-semibold ${badgeTone[toneOf(draftPnl)] ?? badgeTone.neutral}`}>
                   {formatMoney(draftPnl, { signed: true, currency })}
                 </span>
               )}
-              {draftR !== null && (
+              {!isDraftTrade && draftR !== null && (
                 <span className={`${badgeBase} font-semibold ${badgeTone.neutral}`}>
                   {formatR(draftR)}
                 </span>
               )}
-              {draftRisk !== null && (
+              {!isDraftTrade && draftRisk !== null && (
                 <span className={`${badgeBase} ${badgeTone.neutral}`}>
                   Risk {formatMoney(draftRisk, { currency })}
                 </span>
@@ -1075,7 +1047,6 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
 
             {/* analysis */}
             <DeferredEditor
-              key={editorKey}
               ref={editorRef}
               id="trade-analysis"
               label="Trade analysis"
@@ -1084,19 +1055,29 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
               onUploadImage={onUploadImage}
               onChange={(html) => {
                 analysisDraftRef.current = html
-                writeFormDraft(draftKey, { values: getValues(), analysis: html })
+                revisionRef.current += 1
+                writeFormDraft(draftKey, { values: getValues(), analysis: html, clientMutationId: clientMutationIdRef.current })
+                if (String(getValues('symbol') ?? '').trim()) scheduleAutosave()
               }}
             />
           </div>
         </div>
 
-        <footer className={`${footerClass} justify-end`}>
-          {submitError ? <p role="alert" className="mr-auto text-xs font-medium text-rose-700 dark:text-rose-300">{submitError}</p> : <ShortcutHint className="mr-auto hidden md:block" />}
-          <button type="button" onClick={requestClose} disabled={isSaving} className={ghostFooterButton}>Cancel</button>
-          <button type="submit" disabled={isSaving} title={`Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
-            {isSaving && <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white dark:border-zinc-900/30 dark:border-t-zinc-900" />}
-            {isSaving ? 'Saving...' : initialTrade ? 'Save review' : 'Save trade'}
-          </button>
+        <footer className={`${footerClass} justify-between`}>
+          <p role={autosaveStatus === 'error' ? 'alert' : 'status'} aria-live="polite" className={`text-xs ${autosaveStatus === 'error' ? 'font-medium text-rose-700 dark:text-rose-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
+            {autosaveStatus === 'error'
+              ? autosaveError
+              : !typedSymbol
+                ? 'Enter an asset name to autosave'
+                : autosaveStatus === 'saving' || autosaveStatus === 'scheduled'
+                  ? 'Saving…'
+                  : autosaveStatus === 'saved'
+                    ? 'Saved'
+                    : Number(live.quantity) > 0 && String(live.entry ?? '').trim()
+                      ? 'Autosaves as you type'
+                      : 'Draft autosaves; add quantity and entry price to include it in insights'}
+          </p>
+          <ShortcutHint className="shrink-0" />
         </footer>
       </form>
     </div>

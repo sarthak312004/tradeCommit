@@ -62,6 +62,7 @@ const loadRange = async ({ ownerId, journalId, start, end }) => {
   const allTradesToDate = await Trade.find({
     journal: journal._id,
     owner: ownerId,
+    isDraft: { $ne: true },
     date: { $lte: new Date(`${end}T23:59:59.999Z`) },
   })
     .sort({ date: 1, createdAt: 1 })

@@ -107,6 +107,10 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const [editingTrade, setEditingTrade] = useState(() =>
     restoredTradeForm?.tradeId ? journal?.trades?.find((trade) => trade.id === restoredTradeForm.tradeId) ?? null : null
   )
+  const autosavedTradeIdRef = useRef(null)
+  const tradeFormSessionRef = useRef(0)
+  const autosavedPlanIdRef = useRef(null)
+  const planFormSessionRef = useRef(0)
   const navigate = useNavigate()
   // date picked on the calendar for a new trade (null = form opens on today)
   const [newTradeDate, setNewTradeDate] = useState(() => restoredTradeForm?.date ?? null)
@@ -219,29 +223,31 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   }, [])
 
   const allTrades = journal?.trades
+  const completedTrades = useMemo(() => (allTrades ?? []).filter((trade) => !trade.isDraft), [allTrades])
   const currentPlan = planFormState?.entry ?? plans.find((entry) => entry.id === planFormState?.entryId) ?? null
   const planDraftKey = journal?.id
     ? `tradecommit:plan-form-draft:${journal.id}:${currentPlan?.id ?? planFormState?.entryId ?? 'new'}`
     : null
   // trades that reached the server (not still saving or failed): drives the unlock progress on the mentor orb
-  const savedTradeCount = useMemo(() => (allTrades ?? []).filter((trade) => !trade.syncState).length, [allTrades])
+  const savedTradeCount = useMemo(() => completedTrades.filter((trade) => !trade.syncState).length, [completedTrades])
   const { progress: mentorProgress, celebrate: celebrateMentor } = useMentorProgress(savedTradeCount, demoConfig?.mentorProgress ?? null)
   // the mentor's "All trades" period starts at this journal's first trade
   const earliestTradeDate = useMemo(() => {
     let earliest = null
-    for (const trade of allTrades ?? []) {
+    for (const trade of completedTrades) {
       if (trade.syncState) continue
       const key = toDateKey(trade.date)
       if (key && (!earliest || key < earliest)) earliest = key
     }
     return earliest
-  }, [allTrades])
+  }, [completedTrades])
   // newest first, so a trade you just logged is the first card
   const visibleTrades = useMemo(() => sortTradesNewestFirst(filterTradesByDate(allTrades ?? [], range)), [allTrades, range])
+  const visibleCompletedTrades = useMemo(() => filterTradesByDate(completedTrades, range), [completedTrades, range])
 
   // new trades start with the journal's default properties, plus any extras from the most recent trade
   const journalContext = journal?.context
-  const templateFields = useMemo(() => buildTemplateFields(journalContext, allTrades ?? []), [journalContext, allTrades])
+  const templateFields = useMemo(() => buildTemplateFields(journalContext, completedTrades), [journalContext, completedTrades])
   const findContextTagField = (fieldKey, label) => {
     const attributes = journalContext?.attributes ?? []
     const keyMatch = attributes.find((field) => field.key === fieldKey && field.type === 'multiSelect')
@@ -285,13 +291,15 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const [cardFieldIds, setCardFieldIds] = useTradeCardFields()
   // table (default) or cards, remembered in this browser
   const [tradeLayout, setTradeLayout] = useTradeView()
-  const customFieldOptions = useMemo(() => collectCustomFieldOptions(allTrades ?? [], journalContext?.attributes ?? []), [allTrades, journalContext])
+  const customFieldOptions = useMemo(() => collectCustomFieldOptions(completedTrades, journalContext?.attributes ?? []), [completedTrades, journalContext])
   const cardFields = useMemo(() => resolveCardFields(cardFieldIds, customFieldOptions), [cardFieldIds, customFieldOptions])
   // everything the trade form has, offered by the pencil on every chip (one shared choice for all of them)
   const fieldChoices = useMemo(() => buildFieldChoices(customFieldOptions), [customFieldOptions])
 
   const handleOpenNewTrade = (date = null) => {
     if (isReadOnly) return
+    tradeFormSessionRef.current += 1
+    autosavedTradeIdRef.current = null
     const selectedDate = typeof date === 'string' ? date : null
     writeFormDraft(tradeFormStateKey, { open: true, tradeId: null, date: selectedDate })
     setEditingTrade(null)
@@ -302,13 +310,22 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const handleOpenEditTrade = (trade) => {
     if (isReadOnly) return
     if (trade.syncState) return // still saving, or failed: use the card's Retry / Discard instead
+    const newTradeDraftKey = tradeFormDraftKey(journal.id, null)
+    const newTradeDraft = readFormDraft(newTradeDraftKey)
+    if (newTradeDraft?.clientMutationId && newTradeDraft.clientMutationId === trade.clientMutationId) {
+      writeFormDraft(tradeFormDraftKey(journal.id, trade.id), newTradeDraft)
+      clearFormDraft(newTradeDraftKey)
+    }
+    tradeFormSessionRef.current += 1
+    autosavedTradeIdRef.current = null
     writeFormDraft(tradeFormStateKey, { open: true, tradeId: trade.id, date: null })
     setEditingTrade(trade)
     setIsFormOpen(true)
   }
 
   const handleCloseForm = () => {
-    clearFormDraft(tradeFormDraftKey(journal.id, editingTrade?.id))
+    tradeFormSessionRef.current += 1
+    autosavedTradeIdRef.current = null
     clearFormDraft(tradeFormStateKey)
     setEditingTrade(null)
     setNewTradeDate(null)
@@ -317,9 +334,12 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
   const handleOpenPlanEntry = (entry, options = {}) => {
     if (isReadOnly || entry.syncState) return
+    planFormSessionRef.current += 1
+    autosavedPlanIdRef.current = entry.id
     const next = {
       entry,
       entryId: entry.id,
+      formKey: entry.id,
       date: entry.date,
       ...(options.quickSection ? { quickSection: options.quickSection } : {})
     }
@@ -334,7 +354,10 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
   const handleCreatePlan = (date = todayKey(), options = {}) => {
     if (isReadOnly || !journal?.id || isJournalPending) return
+    planFormSessionRef.current += 1
+    autosavedPlanIdRef.current = null
     const next = {
+      formKey: `new-${options.scope === 'week' ? 'week-' : ''}${date}`,
       date,
       ...(options.scope === 'week' ? { scope: 'week', sections: options.sections ?? [] } : {}),
       ...(options.quickSection ? { quickSection: options.quickSection } : {})
@@ -362,13 +385,28 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   }
 
   const handleClosePlanForm = () => {
-    clearFormDraft(planDraftKey)
+    planFormSessionRef.current += 1
     clearFormDraft(planFormStateKey)
+    autosavedPlanIdRef.current = null
     setPlanFormState(null)
   }
 
-  const handleSubmitPlan = (values, prepare) =>
-    currentPlan ? updateEntry(currentPlan.id, values, prepare) : addEntry(values, prepare)
+  const handleSubmitPlan = async (values, prepare) => {
+    const entryId = currentPlan?.id ?? autosavedPlanIdRef.current
+    if (entryId) return updateEntry(entryId, values, prepare)
+    const session = planFormSessionRef.current
+    const saved = await addEntry(values, prepare)
+    if (session === planFormSessionRef.current) {
+      const newPlanDraft = readFormDraft(planDraftKey)
+      if (newPlanDraft?.clientMutationId && newPlanDraft.clientMutationId === saved.clientMutationId) {
+        writeFormDraft(`tradecommit:plan-form-draft:${journal.id}:${saved.id}`, newPlanDraft)
+        clearFormDraft(planDraftKey)
+      }
+      autosavedPlanIdRef.current = saved.id
+      setPlanFormState((current) => current ? { ...current, entryId: saved.id, entry: saved } : current)
+    }
+    return saved
+  }
 
   const handleOpenContext = () => {
     if (isReadOnly) return
@@ -386,13 +424,30 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
   // The form closes right away. The card shows up (or updates) immediately and the save finishes in the
   // background; if it fails, the card offers Retry / Discard. `options.prepare` finishes screenshot uploads.
-  const handleSubmitTrade = (trade, options) => {
+  const handleSubmitTrade = (trade, options = {}) => {
     if (editingTrade) return onUpdateTrade(journal.id, editingTrade.id, trade, options)
+    if (autosavedTradeIdRef.current) return onUpdateTrade(journal.id, autosavedTradeIdRef.current, trade, options)
     dismissImportHint()
     // Quick Log keeps the form open, so the person needs to hear when the trade really reached the server:
     // `onSaved` runs on confirmed persistence only (not on the optimistic card). With Quick Log off nothing changes.
-    const { quickLog, ...pipeline } = options ?? {}
-    if (!quickLog) return onAddTrade(journal.id, trade, options)
+    const { quickLog, ...pipeline } = options
+    if (!quickLog) {
+      if (!options.autoSave) return onAddTrade(journal.id, trade, options)
+      const session = tradeFormSessionRef.current
+      return onAddTrade(journal.id, trade, {
+        ...pipeline,
+        onSaved: (saved) => {
+          if (session === tradeFormSessionRef.current) autosavedTradeIdRef.current = saved.id
+          const newTradeDraftKey = tradeFormDraftKey(journal.id, null)
+          const newTradeDraft = readFormDraft(newTradeDraftKey)
+          if (newTradeDraft?.clientMutationId && newTradeDraft.clientMutationId === saved.clientMutationId) {
+            writeFormDraft(tradeFormDraftKey(journal.id, saved.id), newTradeDraft)
+            clearFormDraft(newTradeDraftKey)
+          }
+          options.onSaved?.(saved)
+        }
+      })
+    }
     const symbol = savedToastText(trade.symbol).detail
     const toastId = showToast({ message: 'Saving trade...', detail: symbol, tone: 'pending', duration: null })
     const finishToast = (toast) => {
@@ -441,9 +496,10 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const hasJournalStrategy = !isRichTextEmpty(journal.context?.strategy?.trim())
   const isAutoLogActive = Boolean(journal.autoLog?.enabled)
   const isFiltered = isRangeActive(range)
+  const draftCount = (allTrades ?? []).filter((trade) => trade.isDraft && !trade.syncState).length
   const subtitle = isFiltered
-    ? `${visibleTrades.length} of ${journal.trades.length} trades, ${describeRangeInline(range)}`
-    : `Trades in ${journal.name} (${currency})`
+    ? `${visibleCompletedTrades.length} of ${completedTrades.length} trades, ${describeRangeInline(range)}${draftCount ? ` · ${draftCount} draft${draftCount === 1 ? '' : 's'}` : ''}`
+    : `Trades in ${journal.name} (${currency})${draftCount ? ` · ${draftCount} autosaved draft${draftCount === 1 ? '' : 's'}` : ''}`
 
   const effectiveContextOpen = demoConfig?.isContextOpen ?? isContextOpen
   const effectiveMentorOpen = demoConfig?.isMentorOpen ?? isMentorOpen
@@ -663,7 +719,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
       {planFormState && !isJournalPending && !arePlansLoading && (!planFormState.entryId || currentPlan) && (
         <Suspense fallback={null}>
           <PlanForm
-            key={currentPlan?.id ?? `new-${planFormState.scope === 'week' ? 'week-' : ''}${planFormState.date}`}
+            key={planFormState.formKey ?? currentPlan?.id ?? `new-${planFormState.scope === 'week' ? 'week-' : ''}${planFormState.date}`}
             journalId={journal.id}
             journalName={journal.name}
             draftKey={planDraftKey}
@@ -693,7 +749,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         <>
           {arePlansLoading && <p role="status" className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Loading plans…</p>}
           <JournalCalendar
-            trades={visibleTrades}
+            trades={visibleCompletedTrades}
             plans={plans}
             isReadOnly={isReadOnly}
             isPlansLoading={arePlansLoading || Boolean(planError)}
@@ -727,11 +783,15 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
             Clear filter
           </button>
         </div>
+      ) : view === 'analysis' && visibleCompletedTrades.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-zinc-400/60 bg-white/50 p-10 text-center dark:border-white/[0.14] dark:bg-transparent">
+          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">Fill in quantity and entry price on a trade draft to include it in analysis.</p>
+        </div>
       ) : view === 'analysis' ? (
         <Suspense fallback={<AnalysisLoading />}>
           <TradeAnalysis
-            trades={visibleTrades}
-            allTrades={allTrades ?? []}
+            trades={visibleCompletedTrades}
+            allTrades={completedTrades}
             range={range}
             currency={currency}
             rangeLabel={isFiltered ? describeRangeInline(range) : null}

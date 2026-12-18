@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import FormDrawer from '../../common/FormDrawer'
 import PropertyRow from '../../common/PropertyRow'
-import ShortcutHint from '../../common/ShortcutHint'
 import DeferredEditor from '../../common/DeferredEditor'
 import QuickPlanFields from './QuickPlanFields'
 import WeeklyPlanForm from './WeeklyPlanForm'
-import { dateInputClass, ghostFooterButton, primaryFooterButton } from '../../common/formStyles'
+import { dateInputClass, ghostFooterButton } from '../../common/formStyles'
 import { CalendarIcon } from '../../../utils/Icons.jsx'
 import { formatLongDate, fromDateKey, todayKey } from '../../../utils/calendar'
-import { MOD_LABEL } from '../../../hooks/useFormShortcuts'
+import { useDebouncedAutosave } from '../../../hooks/useDebouncedAutosave'
 import { useDeepFocus } from '../../../context/useDeepFocus'
 import { clearFormDraft, readFormDraft, writeFormDraft } from '../../../utils/formDraftStorage'
-import { EMPTY_QUICK, MAX_TITLE, buildQuickPlanHtml, deriveTitle, hasQuickContent, htmlHasText, sanitizeQuick } from '../../../utils/quickPlan'
+import ShortcutHint from '../../common/ShortcutHint'
+import { createClientMutationId } from '../../../utils/clientMutationId'
+import { EMPTY_QUICK, MAX_TITLE, buildQuickPlanHtml, deriveTitle, htmlHasText, sanitizeQuick } from '../../../utils/quickPlan'
 import { BLANK_TEMPLATE_ID, getTemplate } from '../../../utils/quickPlanTemplates'
 
 // Which writing mode a NEW plan opens in. Remembered per browser; editing an existing plan always uses the full editor.
@@ -74,13 +75,14 @@ const deepModeStyles = `
  * @param {object}   [carryForward]  { rule, planLine, checkpoint } the linked journal's latest mentor review asked the trader to apply
  */
 function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey, onSubmit, onDelete, onClose, onUploadImage, carryForward = null, guideOverlayActive = false, readOnly = false }) {
+  const [isNewPlan] = useState(() => !initialEntry)
   const defaultDate = initialEntry?.date ?? initialDate ?? todayKey()
   const [savedDraft] = useState(() => readFormDraft(draftKey))
   const savedValues = savedDraft?.values && typeof savedDraft.values === 'object' ? savedDraft.values : {}
   const initialContent = typeof savedDraft?.content === 'string' ? savedDraft.content : initialEntry?.content ?? ''
   // Existing plans, and drafts saved before Quick Plan existed (no `mode`), keep the full editor so nothing is hidden.
   const [initialMode] = useState(() => (initialEntry ? 'full' : savedDraft ? (isMode(savedDraft.mode) ? savedDraft.mode : 'full') : readModePreference()))
-  const { register, handleSubmit, watch, subscribe, formState: { errors } } = useForm({
+  const { register, watch, subscribe, getValues, formState: { errors } } = useForm({
     defaultValues: {
       title: typeof savedValues.title === 'string' ? savedValues.title : initialEntry?.title ?? '',
       date: typeof savedValues.date === 'string' ? savedValues.date : defaultDate
@@ -94,14 +96,13 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     date: typeof savedValues.date === 'string' ? savedValues.date : defaultDate
   })
   const draftClosedRef = useRef(false)
+  const clientMutationIdRef = useRef(savedDraft?.clientMutationId ?? initialEntry?.clientMutationId ?? createClientMutationId())
   const [initialQuick] = useState(() => sanitizeQuick(savedDraft?.quick))
   const [initialTemplate] = useState(() => (typeof savedDraft?.template === 'string' ? getTemplate(savedDraft.template).id : BLANK_TEMPLATE_ID))
   const modeRef = useRef(initialMode)
   const quickRef = useRef(initialQuick)
   const templateRef = useRef(initialTemplate)
   const contentTouchedRef = useRef(Boolean(savedDraft)) // true once there is editor text the user wrote (or restored)
-  const discardConfirmedRef = useRef(false)
-  const confirmDiscardRef = useRef(false)
   const [mode, setMode] = useState(initialMode)
   const [quick, setQuick] = useState(initialQuick)
   const [templateId, setTemplateId] = useState(initialTemplate)
@@ -109,11 +110,10 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   const [fullHasText, setFullHasText] = useState(() => htmlHasText(initialContent))
   const [isSaving, setIsSaving] = useState(false)
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false)
-  const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [showRestored, setShowRestored] = useState(Boolean(savedDraft))
   const [submitError, setSubmitError] = useState('')
   const { isEnabled: deepMode, preferences, setPlanHeaderHost } = useDeepFocus()
-  const isQuick = mode === 'quick' && !initialEntry
+  const isQuick = mode === 'quick' && isNewPlan
 
   // one place that writes the draft, so Quick fields, editor text, title and date are always saved together
   const persistDraft = useCallback((values = latestFormValuesRef.current) => {
@@ -126,48 +126,31 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
       content: editorDraftRef.current,
       mode: modeRef.current,
       quick: quickRef.current,
-      template: templateRef.current
+      template: templateRef.current,
+      clientMutationId: clientMutationIdRef.current
     })
   }, [defaultDate, draftKey])
 
   useEffect(() => {
-    const warnBeforeUnload = (event) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [])
-
-  useEffect(() => {
-    let saveTimer
-    const unsubscribe = subscribe({
-      formState: { values: true },
-      callback: ({ values }) => {
-        latestFormValuesRef.current = values
-        clearTimeout(saveTimer)
-        saveTimer = setTimeout(() => persistDraft(values), 200)
-      }
-    })
     const flushDraft = () => persistDraft(latestFormValuesRef.current)
     window.addEventListener('pagehide', flushDraft)
     return () => {
-      clearTimeout(saveTimer)
-      unsubscribe()
       window.removeEventListener('pagehide', flushDraft)
     }
-  }, [persistDraft, subscribe])
+  }, [persistDraft])
 
   const handleQuickChange = (next) => {
     quickRef.current = next
     setQuick(next)
     persistDraft()
+    if (latestFormValuesRef.current.title?.trim() && !readOnly) scheduleAutosave()
   }
 
   const handleTemplateChange = (id) => {
     templateRef.current = id
     setTemplateId(id)
     persistDraft()
+    if (latestFormValuesRef.current.title?.trim() && !readOnly) scheduleAutosave()
   }
 
   const rememberMode = (next) => writeFormDraft(MODE_PREF_KEY, { mode: next })
@@ -187,6 +170,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     setMode('full')
     rememberMode('full')
     persistDraft()
+    if (latestFormValuesRef.current.title?.trim() && !readOnly) scheduleAutosave()
   }
 
   // full editor -> Quick: only while the editor is empty, because free-form text can't be shown as fields
@@ -199,87 +183,103 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     setMode('quick')
     rememberMode('quick')
     persistDraft()
-  }
-
-  // Esc, the X button and Cancel all come through here: ask before throwing away unsaved text
-  const isDirty = () => {
-    const values = latestFormValuesRef.current
-    return (values.title ?? '') !== (initialEntry?.title ?? '') ||
-      (values.date ?? defaultDate) !== defaultDate ||
-      contentTouchedRef.current ||
-      hasQuickContent(quickRef.current)
-  }
-
-  const guardClose = () => {
-    if (discardConfirmedRef.current || draftClosedRef.current) return true
-    if (confirmDiscardRef.current) { // asked already: Esc / X again means "keep editing"
-      confirmDiscardRef.current = false
-      setIsConfirmingDiscard(false)
-      return false
-    }
-    if (!isDirty()) return true
-    confirmDiscardRef.current = true
-    setIsConfirmingDelete(false)
-    setIsConfirmingDiscard(true)
-    return false
-  }
-
-  const keepEditing = () => {
-    confirmDiscardRef.current = false
-    setIsConfirmingDiscard(false)
-  }
-
-  const discardAndClose = () => {
-    discardConfirmedRef.current = true
-    drawerRef.current?.close()
+    if (latestFormValuesRef.current.title?.trim() && !readOnly) scheduleAutosave()
   }
 
   const handleClose = () => {
+    persistDraft(getValues())
+    void flushAutosave()
     draftClosedRef.current = true
-    clearFormDraft(draftKey)
     onClose()
   }
 
   const date = watch('date')
+  const title = watch('title')
   const isBusy = isSaving
   const autoTitle = deriveTitle({ setup: isQuick ? quick.setup : '', bias: isQuick ? quick.bias : '', dateLabel: shortDateLabel(date || defaultDate) })
 
-  const handleFormSubmit = async (values) => {
-    setSubmitError('')
-    setIsSaving(true)
-    try {
-      const typedTitle = values.title.trim()
-      const dateKey = values.date || todayKey()
-      let payload
-      let prepare
-      if (isQuick) {
-        // no editor is mounted in Quick mode: the fields are the content, and there are no screenshots to upload
-        const content = buildQuickPlanHtml(quickRef.current)
-        if (!typedTitle && !content) throw new Error('Add a title or fill in at least one field to save this plan.')
-        payload = { title: typedTitle || deriveTitle({ setup: quickRef.current.setup, bias: quickRef.current.bias, dateLabel: shortDateLabel(dateKey) }), date: dateKey, content, images: [], removedImages: [] }
-      } else {
-        const draft = await editorRef.current.getDraft()
-        // a new plan needs a title or some text; with only text, the title is filled in so the backend's required title is met
-        if (!initialEntry && !typedTitle && !htmlHasText(draft.html)) throw new Error('Add a title or write a few notes to save this plan.')
-        payload = { title: typedTitle || deriveTitle({ dateLabel: shortDateLabel(dateKey) }), date: dateKey, content: draft.html, images: draft.images, removedImages: draft.removedImages }
-        prepare = draft.prepare
+  const initialSignature = initialEntry
+    ? JSON.stringify([initialEntry.title, initialEntry.date, initialEntry.content ?? ''])
+    : ''
+  const lastSavedSignatureRef = useRef(initialSignature)
+
+  const savePlanSnapshot = useCallback(async () => {
+    if (readOnly) return
+    const values = getValues()
+    const title = typeof values.title === 'string' ? values.title.trim() : ''
+    if (!title) return
+    const dateKey = values.date || defaultDate
+    let payload
+    let prepare
+    if (isQuick) {
+      payload = {
+        title,
+        date: dateKey,
+        content: buildQuickPlanHtml(quickRef.current),
+        images: [],
+        removedImages: [],
+        clientMutationId: clientMutationIdRef.current
       }
-      await onSubmit(payload, prepare)
-      draftClosedRef.current = true
-      editorRef.current?.markSubmitted()
-      clearFormDraft(draftKey)
-      drawerRef.current?.close()
-    } catch (error) {
-      setSubmitError(error.message || 'Could not save this plan. Please try again.')
-      setIsSaving(false)
+    } else {
+      const draft = await editorRef.current.getDraft()
+      payload = {
+        title,
+        date: dateKey,
+        content: draft.html,
+        images: draft.images,
+        removedImages: draft.removedImages,
+        clientMutationId: clientMutationIdRef.current
+      }
+      prepare = draft.prepare
     }
-  }
+    const signature = JSON.stringify([payload.title, payload.date, payload.content])
+    if (signature === lastSavedSignatureRef.current) return
+    editorRef.current?.markSubmitted()
+    const saved = await onSubmit(payload, prepare)
+    if (!saved?.id) throw new Error('Could not confirm the plan save. Your changes are still available to retry.')
+    lastSavedSignatureRef.current = signature
+    setSubmitError('')
+    if (JSON.stringify([getValues().title?.trim() ?? '', getValues().date ?? defaultDate, isQuick ? buildQuickPlanHtml(quickRef.current) : editorDraftRef.current]) === signature) {
+      clearFormDraft(draftKey)
+      if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${saved.journalId}:${saved.id}`)
+    }
+  }, [defaultDate, draftKey, getValues, isNewPlan, isQuick, onSubmit, readOnly])
+
+  const { schedule: scheduleAutosave, flush: flushAutosave, status: autosaveStatus, error: autosaveError } = useDebouncedAutosave(savePlanSnapshot)
+
+  useEffect(() => {
+    let saveTimer
+    const unsubscribe = subscribe({
+      formState: { values: true },
+      callback: ({ values }) => {
+        latestFormValuesRef.current = values
+        clearTimeout(saveTimer)
+        saveTimer = setTimeout(() => persistDraft(values), 200)
+        if (values.title?.trim() && !readOnly) scheduleAutosave()
+      }
+    })
+    return () => {
+      clearTimeout(saveTimer)
+      unsubscribe()
+    }
+  }, [persistDraft, readOnly, scheduleAutosave, subscribe])
+
+  useEffect(() => {
+    const savedSignature = JSON.stringify([
+      typeof savedValues.title === 'string' ? savedValues.title.trim() : initialEntry?.title ?? '',
+      typeof savedValues.date === 'string' ? savedValues.date : defaultDate,
+      initialContent
+    ])
+    if (savedDraft && savedSignature !== lastSavedSignatureRef.current && savedValues.title?.trim() && !readOnly) scheduleAutosave()
+  }, [defaultDate, initialContent, initialEntry?.title, readOnly, savedDraft, savedValues.date, savedValues.title, scheduleAutosave])
 
   const handleDelete = async () => {
     setSubmitError('')
     setIsSaving(true)
     try {
+      await flushAutosave()
       await onDelete()
+      clearFormDraft(draftKey)
       drawerRef.current?.close()
     } catch (error) {
       setSubmitError(error.message || 'Could not delete this plan. Please try again.')
@@ -295,18 +295,23 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     </>
   )
 
+  const autosaveLabel = readOnly
+    ? 'Read-only'
+    : !title?.trim()
+      ? 'Add a title to autosave'
+      : autosaveStatus === 'saving' || autosaveStatus === 'scheduled'
+        ? 'Saving…'
+        : autosaveStatus === 'saved'
+          ? 'Saved'
+          : autosaveStatus === 'error'
+            ? autosaveError
+            : 'Autosaves as you type'
+
   const footer = (
     <>
       <div className="flex items-center gap-2">
-        {isConfirmingDiscard && (
-          <>
-            <span role="alert" className="text-[13px] text-zinc-600 dark:text-zinc-300">Discard this unsaved plan?</span>
-            <button type="button" onClick={keepEditing} className={ghostFooterButton}>Keep editing</button>
-            <button type="button" onClick={discardAndClose} className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 dark:text-rose-300">Discard</button>
-          </>
-        )}
-        {onDelete && !isConfirmingDelete && !isConfirmingDiscard && (
-          <button type="button" onClick={() => setIsConfirmingDelete(true)} disabled={isBusy} className="h-9 rounded-lg px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
+        {onDelete && !isConfirmingDelete && (
+          <button type="button" onClick={() => setIsConfirmingDelete(true)} disabled={isBusy || autosaveStatus === 'saving' || autosaveStatus === 'scheduled'} className="h-9 rounded-lg px-3 text-[13px] font-medium text-rose-700 transition-colors hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
             Delete
           </button>
         )}
@@ -322,15 +327,16 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
             </button>
           </>
         )}
-        {submitError && !isConfirmingDiscard && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{submitError}</p>}
+        {autosaveStatus === 'error'
+          ? <p role="alert" className="max-w-[360px] text-xs font-medium text-rose-700 dark:text-rose-300">{autosaveError}</p>
+          : submitError && <p role="alert" className="text-xs font-medium text-rose-700 dark:text-rose-300">{submitError}</p>}
       </div>
 
       <div className="flex items-center gap-2">
-        <ShortcutHint className="mr-2 hidden md:block" />
-        <button type="button" onClick={() => drawerRef.current?.close()} className={ghostFooterButton}>Cancel</button>
-        <button type="submit" data-tour="plan-save" disabled={isBusy || readOnly} title={readOnly ? 'Read-only on Free. Upgrade to edit' : `Save (${MOD_LABEL}+Enter)`} className={primaryFooterButton}>
-          {isBusy ? 'Saving...' : initialEntry ? 'Save plan' : 'Create plan'}
-        </button>
+        <p role="status" aria-live="polite" className={`text-xs ${autosaveStatus === 'error' ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
+          {autosaveStatus === 'error' ? 'Autosave failed' : autosaveLabel}
+        </p>
+        <ShortcutHint className="shrink-0" />
       </div>
     </>
   )
@@ -345,12 +351,11 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
       deepMode={deepMode}
       deepTheme={preferences.focusTheme}
       headerExtra={<div ref={setPlanHeaderHost} className="flex items-center gap-1" />}
-      onSubmit={handleSubmit(handleFormSubmit)}
+      onSubmit={(event) => event.preventDefault()}
       onClose={handleClose}
       footer={footer}
       canClose={!isBusy}
-      canSubmit={!isBusy && !readOnly}
-      onBeforeClose={guardClose}
+      canSubmit={false}
       guideOverlayActive={guideOverlayActive}
     >
       {deepMode && (
@@ -376,7 +381,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
         aria-label="Plan title"
         autoComplete="off"
         maxLength={MAX_TITLE}
-        placeholder={initialEntry ? 'e.g. Nifty breakout plan' : isQuick ? `Title (optional) \u00b7 ${autoTitle}` : 'e.g. Nifty breakout plan'}
+        placeholder={initialEntry ? 'e.g. Nifty breakout plan' : isQuick ? `Plan title (required to autosave) · ${autoTitle}` : 'Plan title (required to autosave)'}
         className="w-full bg-transparent text-3xl font-bold tracking-tight text-zinc-900 outline-none placeholder:font-bold placeholder:text-zinc-300 sm:text-4xl sm:leading-tight dark:text-zinc-50 dark:placeholder:text-zinc-700"
       /> 
       {errors.title && <p className="mt-1 text-xs text-rose-500">{errors.title.message}</p>}
@@ -390,7 +395,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
             {formatLongDate(date)}
           </span>
         )}
-        {!initialEntry && (
+        {isNewPlan && (
           <div role="group" aria-label="Writing mode" className="ml-auto inline-flex items-center rounded-lg border border-zinc-200 p-0.5 dark:border-white/[0.10]">
             <button type="button" data-tour="plan-quick-plan" aria-pressed={isQuick} onClick={openQuickPlan} disabled={!isQuick && fullHasText} title={!isQuick && fullHasText ? 'Clear the editor to switch back to Quick plan' : undefined} className={modeButton(isQuick)}>Quick plan</button>
             <button type="button" data-tour="plan-full-editor" aria-pressed={!isQuick} onClick={openFullEditor} className={modeButton(!isQuick)}>Full editor</button>
@@ -444,6 +449,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
             contentTouchedRef.current = true
             setFullHasText(htmlHasText(html))
             persistDraft()
+            if (latestFormValuesRef.current.title?.trim() && !readOnly) scheduleAutosave()
           }}
         />
       )}

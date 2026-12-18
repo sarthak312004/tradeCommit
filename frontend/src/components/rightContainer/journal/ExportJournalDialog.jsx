@@ -69,7 +69,7 @@ function ExportJournalDialog({ journal, onClose }) {
 
   // trades that are still saving (or failed) are not on the server yet, so they are not counted
   const tradeCount = useMemo(() => {
-    const saved = (journal.trades ?? []).filter((trade) => !trade.syncState)
+    const saved = (journal.trades ?? []).filter((trade) => !trade.syncState && !trade.isDraft)
     return filterTradesByDate(saved, range).length
   }, [journal.trades, range])
 

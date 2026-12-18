@@ -39,7 +39,7 @@ const serialize = (doc, target) => {
 };
 
 const currentFingerprints = async (ownerId, target) => {
-  const rows = await Trade.find({ owner: ownerId })
+  const rows = await Trade.find({ owner: ownerId, isDraft: { $ne: true } })
     .sort({ createdAt: 1 })
     .limit(500)
     .select("assetName date direction entryPrice quantity")
@@ -56,7 +56,7 @@ const ensureProgress = async (ownerId, excludeTradeId = null) => {
   if (existing) return existing;
 
   const target = mentorTarget();
-  const tradeFilter = { owner: ownerId };
+  const tradeFilter = { owner: ownerId, isDraft: { $ne: true } };
   if (excludeTradeId) tradeFilter._id = { $ne: excludeTradeId };
   const rows = await Trade.find(tradeFilter).sort({ createdAt: 1 }).limit(500).select("assetName date direction entryPrice quantity").lean();
   const fingerprints = [...new Set(rows.map(tradeFingerprint))].slice(0, target);
@@ -104,6 +104,7 @@ export const getMentorProgress = async (ownerId) => {
 
 /** Called after a trade is created (never after an edit). A fingerprint that already counted adds nothing. */
 export const recordNewTrade = async (ownerId, parsedTrade, createdTradeId) => {
+  if (parsedTrade.isDraft) return null;
   const target = mentorTarget();
   await ensureProgress(ownerId, createdTradeId);
 

@@ -35,7 +35,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
 
   // pops the feedback dialog up by itself once, after the user's first 10 trades
-  const tradeCount = journals.reduce((total, journal) => total + (journal.trades?.length ?? 0), 0)
+  const tradeCount = journals.reduce((total, journal) => total + (journal.trades ?? []).filter((trade) => !trade.isDraft).length, 0)
   const { isPromptOpen, closePrompt } = useFeedbackPrompt(tradeCount)
 
   useEffect(() => {

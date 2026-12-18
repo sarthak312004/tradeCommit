@@ -61,15 +61,16 @@ function TradeCard({ trade, currency = DEFAULT_CURRENCY, detailFields = [], fiel
   const pencilRef = useRef(null)
   const side = String(trade.side ?? trade.direction ?? '').toLowerCase()
   const direction = side === 'long' ? 'Long' : side === 'short' ? 'Short' : 'Unspecified'
-  const isOpen = String(trade.status ?? '').toLowerCase() === 'open' || trade.exit == null || trade.exit === ''
+  const isOpen = !trade.isDraft && (String(trade.status ?? '').toLowerCase() === 'open' || trade.exit == null || trade.exit === '')
+  const statusLabel = trade.isDraft ? 'Draft' : trade.status
   // set while the trade is being saved in the background (or when that failed); see journalContextProvider
   const isSaving = trade.syncState === 'saving'
   const isFailed = trade.syncState === 'failed'
   const isNewTrade = String(trade.id).startsWith('pending-')
 
-  const pnl = getTradePnl(trade)
+  const pnl = trade.isDraft ? null : getTradePnl(trade)
   const pnlTone = toneOf(pnl)
-  const secondary = [getTradeR(trade) !== null ? formatR(getTradeR(trade)) : null, getTradeReturn(trade) !== null ? formatSignedPercent(getTradeReturn(trade)) : null].filter(Boolean)
+  const secondary = trade.isDraft ? [] : [getTradeR(trade) !== null ? formatR(getTradeR(trade)) : null, getTradeReturn(trade) !== null ? formatSignedPercent(getTradeReturn(trade)) : null].filter(Boolean)
   const dateText = formatDateKey(toDateKey(trade.date), { withYear: false }) || trade.date
 
   // the chosen details, read from this trade
@@ -151,7 +152,7 @@ function TradeCard({ trade, currency = DEFAULT_CURRENCY, detailFields = [], fiel
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
               <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${isOpen ? 'bg-amber-500 dark:bg-amber-400' : 'bg-zinc-400 dark:bg-zinc-500'}`} />
               <span className="truncate">
-                {trade.status}
+                {statusLabel}
                 <span aria-hidden="true" className="mx-1.5">&middot;</span>
                 {dateText}
               </span>

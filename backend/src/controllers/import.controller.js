@@ -135,6 +135,7 @@ export const commitImport = asyncHandler(async (req, res) => {
     const existing = await Trade.find({
       journal: journal._id,
       owner: req.user._id,
+      isDraft: { $ne: true },
       date: { $gte: new Date(Math.min(...times)), $lte: new Date(Math.max(...times)) },
     })
       .select("assetName date direction entryPrice quantity")

@@ -77,7 +77,7 @@ export const exportJournal = asyncHandler(async (req, res) => {
   const journal = await Journal.findOne({ _id: journalId, owner: req.user._id }).lean();
   if (!journal) throw new ApiError(404, "Journal not found");
 
-  const filter = { journal: journal._id, owner: req.user._id };
+  const filter = { journal: journal._id, owner: req.user._id, isDraft: { $ne: true } };
   const dateFilter = rangeToDateFilter(range);
   if (dateFilter) filter.date = dateFilter;
 

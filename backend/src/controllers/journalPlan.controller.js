@@ -28,6 +28,7 @@ const serializeEntry = (entry) => ({
   title: entry.title,
   content: entry.content ?? "",
   images: Array.isArray(entry.images) ? entry.images : [],
+  ...(entry.clientMutationId ? { clientMutationId: entry.clientMutationId } : {}),
   createdAt: new Date(entry.createdAt).toISOString(),
   updatedAt: new Date(entry.updatedAt).toISOString(),
 });
@@ -44,6 +45,7 @@ const parseEntryPayload = (body, currentScope = "day") => {
   const title = typeof body?.title === "string" ? body.title.trim() : "";
   const date = typeof body?.date === "string" ? body.date.trim() : "";
   const content = typeof body?.content === "string" ? body.content : "";
+  const clientMutationId = body?.clientMutationId;
   const scope = parsePlanScope(body?.scope, currentScope);
 
   if (!title) throw new ApiError(400, "Plan title is required");
@@ -52,6 +54,13 @@ const parseEntryPayload = (body, currentScope = "day") => {
   if (scope === "week" && !isWeeklyPlanStart(date)) {
     throw new ApiError(400, "A weekly plan must start on a Monday");
   }
+  if (clientMutationId !== undefined && (
+    typeof clientMutationId !== "string" ||
+    clientMutationId.length > 128 ||
+    !/^[A-Za-z0-9_-]+$/.test(clientMutationId)
+  )) {
+    throw new ApiError(400, "A valid client mutation ID is required");
+  }
 
   return {
     title,
@@ -59,6 +68,7 @@ const parseEntryPayload = (body, currentScope = "day") => {
     scope,
     content: content.trim(),
     images: [...new Set(imageUrlsFromHtml(content))],
+    ...(clientMutationId ? { clientMutationId } : {}),
   };
 };
 
@@ -91,15 +101,39 @@ export const createJournalPlan = asyncHandler(async (req, res) => {
   });
 
   const parsed = parseEntryPayload(req.body);
-  const entry = await PlanEntry.create({ ...parsed, owner: req.user._id, journal: journal._id });
-  await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.PLAN_CREATED, "journal plan creation");
+  let entry = parsed.clientMutationId
+    ? await PlanEntry.findOne({ journal: journal._id, owner: req.user._id, clientMutationId: parsed.clientMutationId })
+    : null;
+  let wasCreated = false;
+  if (!entry) {
+    try {
+      entry = await PlanEntry.create({ ...parsed, owner: req.user._id, journal: journal._id });
+      wasCreated = true;
+    } catch (error) {
+      if (error?.code !== 11000 || !parsed.clientMutationId) throw error;
+      entry = await PlanEntry.findOne({ journal: journal._id, owner: req.user._id, clientMutationId: parsed.clientMutationId });
+      if (!entry) throw error;
+    }
+  }
+  const previousImages = wasCreated ? [] : entryImages(entry);
+  if (!wasCreated) {
+    Object.assign(entry, parsed);
+    await entry.save();
+  }
+  if (wasCreated) {
+    await recordOnboardingActionSafely(req.user._id, ONBOARDING_ACTION.PLAN_CREATED, "journal plan creation");
+  }
   const retainedImages = new Set(parsed.images);
   deletePlanImages(
-    removedImagesFromBody(req.body).filter((url) => !retainedImages.has(url)),
+    [
+      ...previousImages.filter((url) => !retainedImages.has(url)),
+      ...removedImagesFromBody(req.body).filter((url) => !retainedImages.has(url)),
+    ],
     entry,
     journal._id
   );
-  return res.status(201).json(new ApiResponse(201, serializeEntry(entry), "Plan saved successfully"));
+  const status = wasCreated ? 201 : 200;
+  return res.status(status).json(new ApiResponse(status, serializeEntry(entry), wasCreated ? "Plan saved successfully" : "Plan already saved"));
 });
 
 export const updateJournalPlan = asyncHandler(async (req, res) => {

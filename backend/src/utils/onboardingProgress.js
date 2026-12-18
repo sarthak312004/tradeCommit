@@ -127,7 +127,7 @@ export const reconcileOnboardingActions = async (ownerId) => {
       ],
     }),
     PlanEntry.exists({ owner: ownerId }),
-    Trade.exists({ owner: ownerId }),
+    Trade.exists({ owner: ownerId, isDraft: { $ne: true } }),
     AiReview.exists({ owner: ownerId }),
     AiRangeReview.exists({ owner: ownerId }),
   ]);
@@ -186,7 +186,7 @@ export const restoreLegacyOnboardingGuide = async (ownerId, { status, step }) =>
       ],
     }),
     PlanEntry.exists({ owner: ownerId }),
-    Trade.exists({ owner: ownerId }),
+    Trade.exists({ owner: ownerId, isDraft: { $ne: true } }),
     AiReview.exists({ owner: ownerId }),
     AiRangeReview.exists({ owner: ownerId }),
   ]);

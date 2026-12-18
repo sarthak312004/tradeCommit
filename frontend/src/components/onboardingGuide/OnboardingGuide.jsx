@@ -87,7 +87,7 @@ export default function OnboardingGuide({ isNavOpen, setNavOpen, autoCloseNav = 
   const facts = useMemo(
     () => ({
       hasJournal: journals.some((journal) => !isPending(journal)),
-      hasTrades: journals.some((journal) => (journal.trades?.length ?? 0) > 0),
+      hasTrades: journals.some((journal) => (journal.trades ?? []).some((trade) => !trade.isDraft)),
     }),
     [journals]
   )

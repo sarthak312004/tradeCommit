@@ -67,20 +67,21 @@ function TradeRow({ trade, currency = DEFAULT_CURRENCY, detailFields = [], field
   const pencilRef = useRef(null)
   const side = String(trade.side ?? trade.direction ?? '').toLowerCase()
   const direction = side === 'long' ? 'Long' : side === 'short' ? 'Short' : 'Unspecified'
-  const isOpen = String(trade.status ?? '').toLowerCase() === 'open' || trade.exit == null || trade.exit === ''
+  const isOpen = !trade.isDraft && (String(trade.status ?? '').toLowerCase() === 'open' || trade.exit == null || trade.exit === '')
+  const statusLabel = trade.isDraft ? 'Draft' : trade.status
   const isSaving = trade.syncState === 'saving'
   const isFailed = trade.syncState === 'failed'
   const isNewTrade = String(trade.id).startsWith('pending-')
 
-  const pnl = getTradePnl(trade)
+  const pnl = trade.isDraft ? null : getTradePnl(trade)
   const pnlTone = toneOf(pnl)
-  const secondary = [getTradeR(trade) !== null ? formatR(getTradeR(trade)) : null, getTradeReturn(trade) !== null ? formatSignedPercent(getTradeReturn(trade)) : null].filter(Boolean)
+  const secondary = trade.isDraft ? [] : [getTradeR(trade) !== null ? formatR(getTradeR(trade)) : null, getTradeReturn(trade) !== null ? formatSignedPercent(getTradeReturn(trade)) : null].filter(Boolean)
   const dateText = formatDateKey(toDateKey(trade.date), { withYear: false }) || trade.date
 
   // position size (entry x quantity), with the quantity under it
   const entryPrice = toNumber(trade.entryPrice ?? trade.entry)
   const quantity = toNumber(trade.quantity ?? trade.qty)
-  const size = entryPrice !== null && quantity !== null ? Math.abs(entryPrice * quantity) : null
+  const size = !trade.isDraft && entryPrice !== null && quantity !== null ? Math.abs(entryPrice * quantity) : null
 
   const details = useMemo(
     () => detailFields
@@ -165,7 +166,7 @@ function TradeRow({ trade, currency = DEFAULT_CURRENCY, detailFields = [], field
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-zinc-600 md:hidden dark:text-zinc-400">
               {statusDot}
               <span className="truncate">
-                {trade.status}
+                {statusLabel}
                 <span aria-hidden="true" className="mx-1.5">&middot;</span>
                 {dateText}
               </span>
@@ -176,7 +177,7 @@ function TradeRow({ trade, currency = DEFAULT_CURRENCY, detailFields = [], field
         {/* status */}
         <p className="hidden min-w-0 items-center gap-1.5 text-[13px] text-zinc-700 md:flex dark:text-zinc-300">
           {statusDot}
-          <span className="truncate">{trade.status}</span>
+          <span className="truncate">{statusLabel}</span>
         </p>
 
         {/* date */}

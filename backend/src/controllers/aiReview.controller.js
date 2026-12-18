@@ -41,6 +41,7 @@ const loadWeek = async (req) => {
   const allTradesToDate = await Trade.find({
     journal: journal._id,
     owner: req.user._id,
+    isDraft: { $ne: true },
     date: { $lte: new Date(`${weekEnd}T23:59:59.999Z`) },
   })
     .sort({ date: 1, createdAt: 1 })
