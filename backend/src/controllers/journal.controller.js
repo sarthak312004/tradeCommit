@@ -7,6 +7,7 @@ import { AiRangeReview } from "../models/aiRangeReview.models.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { parseGuardrails, serializeGuardrails } from "../utils/guardrailsConfig.js";
 import { createWithinPlanLimit } from "../utils/planLimits.js";
 import { assertOwnedResourceWritable, getReadOnlyResourceIds } from "../utils/readOnlyResources.js";
 import { deleteImagesFromCloudinary } from "../utils/cloudinary.js";
@@ -96,6 +97,7 @@ const serializeJournal = (journal, readOnly = false) => ({
   mode: journal.mode === "backtest" ? "backtest" : "live",
   currency: journal.currency ?? DEFAULT_CURRENCY,
   context: serializeContext(journal.context),
+  guardrails: serializeGuardrails(journal.guardrails),
   autoLog: {
     enabled: Boolean(journal.autoLog?.enabled),
     brokerId: journal.autoLog?.brokerId ?? "zerodha",
@@ -176,7 +178,7 @@ export const updateJournal = asyncHandler(async (req, res) => {
   if (!ownedJournal) throw new ApiError(404, "Journal not found");
   await assertOwnedResourceWritable({ user: req.user, Model: Journal, resource: ownedJournal, limitKey: "maxJournals", feature: "readonly_journal" });
 
-  const { journalName, name, context, mode, applyToExistingTrades } = req.body ?? {};
+  const { journalName, name, context, mode, guardrails, applyToExistingTrades } = req.body ?? {};
   // true (default) = also update trades logged before; false = only trades created from now on
   if (applyToExistingTrades !== undefined && typeof applyToExistingTrades !== "boolean") {
     throw new ApiError(400, "applyToExistingTrades must be true or false");
@@ -202,6 +204,11 @@ export const updateJournal = asyncHandler(async (req, res) => {
     const parsed = parseJournalContext(context);
     update["context.strategy"] = parsed.strategy;
     update["context.attributes"] = parsed.attributes;
+  }
+
+  if (guardrails !== undefined) {
+    const parsed = parseGuardrails(guardrails);
+    update.guardrails = parsed ? { ...parsed, updatedAt: new Date() } : null;
   }
 
   if (Object.keys(update).length === 0) {

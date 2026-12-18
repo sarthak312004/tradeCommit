@@ -6,6 +6,7 @@ import JournalCard from "./JournalCard"
 import JournalCreateForm from "./JournalCreateForm"
 import DialogSkeleton from "../common/DialogSkeleton"
 import SidebarSection from "./SidebarSection"
+import GuardrailsDrawer from "./GuardrailsDrawer"
 import { ThemeCycleButton, ThemeSegmented } from "./ThemeToggle"
 import { useFeedbackPrompt } from "../../hooks/useFeedbackPrompt"
 import { usePwa } from "../../hooks/usePwa"
@@ -172,6 +173,14 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
         </SidebarSection>
 
       </div>
+
+      <GuardrailsDrawer
+        journal={selectedJournal}
+        isSidebarOpen={isSidebarOpen}
+        setIsSidebarOpen={setIsSidebarOpen}
+        isMobile={isMobile}
+        onMobileClose={onMobileClose}
+      />
 
       {/* ------------------------------ Footer ------------------------------ */}
       <div className={`relative ${showInstallNudge ? "h-[200px]" : "h-[164px]"} shrink-0 border-t border-zinc-300 dark:border-white/[0.10]`}>

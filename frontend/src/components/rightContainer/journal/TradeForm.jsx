@@ -274,6 +274,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const analysisDraftRef = useRef(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
   const [editorSeed] = useState(savedDraft?.analysis ?? initialTrade?.analysis ?? '')
   const [draftReady, setDraftReady] = useState(false)
+  const [isClosing, setIsClosing] = useState(false)
   const [drawerWidth, setDrawerWidth] = useState(DEFAULT_WIDTH)
   const [expanded, setExpanded] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -289,6 +290,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
   const lastSavedSignatureRef = useRef('')
   const isResizingRef = useRef(false)
   const closeTimerRef = useRef(null)
+  const closeInProgressRef = useRef(false)
   const formRef = useRef(null)
   const overlayRef = useRef(null)
   const addMenuRef = useRef(null)
@@ -552,18 +554,27 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
 
   // slide-out, then let the parent unmount the form
   const requestClose = () => {
-    if (closeTimerRef.current) return
+    if (closeInProgressRef.current) return
+    closeInProgressRef.current = true
+    setIsClosing(true)
     writeFormDraft(draftKey, {
       values: getValues(),
       analysis: analysisDraftRef.current,
       clientMutationId: clientMutationIdRef.current
     })
-    void flushAutosave()
-    slideOut()
-    closeTimerRef.current = setTimeout(() => {
-      closeTimerRef.current = null
-      onClose?.()
-    }, duration)
+    void (async () => {
+      const saved = await flushAutosave()
+      if (!saved) {
+        closeInProgressRef.current = false
+        setIsClosing(false)
+        return
+      }
+      slideOut()
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null
+        onClose?.()
+      }, duration)
+    })()
   }
 
   // Take focus off whatever opened this form (the trade card you clicked). If it stays focused underneath, pressing
@@ -648,8 +659,17 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
     lastSavedSignatureRef.current = signature
     if (completeTrade && normalizedSymbol && Number(normalizedQuantity) > 0) rememberQuantity(normalizedSymbol, normalizedQuantity)
     if (revisionRef.current === saveRevision) {
-      clearFormDraft(draftKey)
-      if (!initialTrade) clearFormDraft(`tradecommit:trade-form-draft:${journalId}:${saved.id}`)
+      const currentDraft = readFormDraft(draftKey)
+      if (!currentDraft?.clientMutationId || currentDraft.clientMutationId === clientMutationIdRef.current) {
+        clearFormDraft(draftKey)
+      }
+      if (!initialTrade) {
+        const savedTradeDraftKey = `tradecommit:trade-form-draft:${journalId}:${saved.id}`
+        const savedTradeDraft = readFormDraft(savedTradeDraftKey)
+        if (!savedTradeDraft?.clientMutationId || savedTradeDraft.clientMutationId === clientMutationIdRef.current) {
+          clearFormDraft(savedTradeDraftKey)
+        }
+      }
     }
   }
   const { schedule: scheduleAutosave, flush: flushAutosave, status: autosaveStatus, error: autosaveError } = useDebouncedAutosave(saveTradeSnapshot)
@@ -705,6 +725,8 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
       <form
         ref={formRef}
         tabIndex={-1}
+        inert={isClosing}
+        aria-busy={isClosing}
         onSubmit={(event) => event.preventDefault()}
         onKeyDownCapture={(event) => {
           if (event.key === 'Escape' && event.target.closest?.('[contenteditable="true"]')) {

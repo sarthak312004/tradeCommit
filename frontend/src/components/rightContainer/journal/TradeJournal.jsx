@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from 'react-router'
 import JournalCalendar from './JournalCalendar'
 import TradeCard from './TradeCard'
@@ -15,6 +15,8 @@ import { CalendarNudge, EmptyWorkspace, FirstTradeCard } from '../../onboarding/
 import { ALL_TIME, describeRangeInline, isRangeActive } from '../../../utils/dateRange'
 import { filterTradesByDate, sortTradesNewestFirst, toDateKey } from '../../../utils/tradeAnalytics'
 import { DEFAULT_CURRENCY } from '../../../utils/currencies'
+import { evaluateDay, hasGuardrails } from '../../../utils/guardrails'
+import { getGuardrailDateFilter, setGuardrailDateFilter, subscribeGuardrailDate } from '../../../utils/guardrailDateFilter'
 import { buildTemplateFields, hasJournalContext } from '../../../utils/customFields'
 import { isRichTextEmpty } from '../../../utils/richText'
 import { buildFieldChoices, collectCustomFieldOptions, resolveCardFields } from '../../../utils/tradeCardFields'
@@ -242,7 +244,12 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     return earliest
   }, [completedTrades])
   // newest first, so a trade you just logged is the first card
-  const visibleTrades = useMemo(() => sortTradesNewestFirst(filterTradesByDate(allTrades ?? [], range)), [allTrades, range])
+  const guardrailFilter = useSyncExternalStore(subscribeGuardrailDate, getGuardrailDateFilter)
+  const guardrailDate = journal?.id && guardrailFilter.journalId === journal.id ? guardrailFilter.dateKey : null
+  const visibleTrades = useMemo(
+    () => sortTradesNewestFirst(guardrailDate ? (allTrades ?? []).filter((trade) => toDateKey(trade.date) === guardrailDate) : filterTradesByDate(allTrades ?? [], range)),
+    [allTrades, range, guardrailDate]
+  )
   const visibleCompletedTrades = useMemo(() => filterTradesByDate(completedTrades, range), [completedTrades, range])
 
   // new trades start with the journal's default properties, plus any extras from the most recent trade
@@ -300,6 +307,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     if (isReadOnly) return
     tradeFormSessionRef.current += 1
     autosavedTradeIdRef.current = null
+    clearFormDraft(tradeFormDraftKey(journal.id, null))
     const selectedDate = typeof date === 'string' ? date : null
     writeFormDraft(tradeFormStateKey, { open: true, tradeId: null, date: selectedDate })
     setEditingTrade(null)
@@ -437,14 +445,16 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
       return onAddTrade(journal.id, trade, {
         ...pipeline,
         onSaved: (saved) => {
-          if (session === tradeFormSessionRef.current) autosavedTradeIdRef.current = saved.id
-          const newTradeDraftKey = tradeFormDraftKey(journal.id, null)
-          const newTradeDraft = readFormDraft(newTradeDraftKey)
-          if (newTradeDraft?.clientMutationId && newTradeDraft.clientMutationId === saved.clientMutationId) {
-            writeFormDraft(tradeFormDraftKey(journal.id, saved.id), newTradeDraft)
-            clearFormDraft(newTradeDraftKey)
+          if (session === tradeFormSessionRef.current) {
+            autosavedTradeIdRef.current = saved.id
+            const newTradeDraftKey = tradeFormDraftKey(journal.id, null)
+            const newTradeDraft = readFormDraft(newTradeDraftKey)
+            if (newTradeDraft?.clientMutationId && newTradeDraft.clientMutationId === saved.clientMutationId) {
+              writeFormDraft(tradeFormDraftKey(journal.id, saved.id), newTradeDraft)
+              clearFormDraft(newTradeDraftKey)
+            }
+            options.onSaved?.(saved)
           }
-          options.onSaved?.(saved)
         }
       })
     }
@@ -497,7 +507,16 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   const isAutoLogActive = Boolean(journal.autoLog?.enabled)
   const isFiltered = isRangeActive(range)
   const draftCount = (allTrades ?? []).filter((trade) => trade.isDraft && !trade.syncState).length
-  const subtitle = isFiltered
+  const guardrailDayLabel = guardrailDate
+    ? new Date(...guardrailDate.split('-').map((part, index) => (index === 1 ? Number(part) - 1 : Number(part)))).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+    : ''
+  const guardrailDay = guardrailDate && hasGuardrails(journal.guardrails)
+    ? evaluateDay(visibleTrades, journal.guardrails, currency)
+    : null
+  const guardrailTradeCount = visibleTrades.filter((trade) => !trade.isDraft).length
+  const subtitle = guardrailDate
+    ? `${guardrailTradeCount} trade${guardrailTradeCount === 1 ? '' : 's'} on ${guardrailDayLabel}`
+    : isFiltered
     ? `${visibleCompletedTrades.length} of ${completedTrades.length} trades, ${describeRangeInline(range)}${draftCount ? ` · ${draftCount} draft${draftCount === 1 ? '' : 's'}` : ''}`
     : `Trades in ${journal.name} (${currency})${draftCount ? ` · ${draftCount} autosaved draft${draftCount === 1 ? '' : 's'}` : ''}`
 
@@ -570,12 +589,12 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
           <button
             type="button"
-            onClick={isFormOpen ? handleCloseForm : () => handleOpenNewTrade()}
+            onClick={() => handleOpenNewTrade()}
             onPointerEnter={preloadTradeForm}
             onFocus={preloadTradeForm}
             data-tour="add-trade"
-            disabled={isReadOnly}
-            title={isReadOnly ? 'Read-only on Free. Upgrade to edit' : undefined}
+            disabled={isReadOnly || isFormOpen}
+            title={isReadOnly ? 'Read-only on Free. Upgrade to edit' : isFormOpen ? 'Close the current form before adding another trade' : undefined}
             className="tc-btn-primary h-8 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white transition hover:bg-sky-600"
           >
             + Add trade
@@ -745,6 +764,24 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         </p>
       )}
 
+      {view === 'trades' && guardrailDate && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">
+          <span className="font-medium">Filtered to {guardrailDayLabel}</span>
+          {guardrailDay && guardrailDay.status !== 'gray' && (
+            <span className={guardrailDay.status === 'red' ? 'text-rose-700 dark:text-rose-300' : 'text-emerald-700 dark:text-emerald-300'}>
+              Guardrails {guardrailDay.status === 'red' ? `breached: ${guardrailDay.failures.map((failure) => failure.message).join('; ')}` : 'passed'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setGuardrailDateFilter(null, null)}
+            className="ml-auto cursor-pointer font-medium underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/40"
+          >
+            Clear filter
+          </button>
+        </div>
+      )}
+
       {view === 'calendar' ? (
         <>
           {arePlansLoading && <p role="status" className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">Loading plans…</p>}
@@ -763,7 +800,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
             headerHint={<CalendarNudge onAddTrade={() => handleOpenNewTrade()} />}
           />
         </>
-      ) : journal.trades.length === 0 ? (
+      ) : journal.trades.length === 0 && !guardrailDate ? (
         <FirstTradeCard
           journalName={journal.name}
           hasStrategy={hasJournalStrategy}
@@ -774,10 +811,10 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
         />
       ) : visibleTrades.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-400/60 bg-white/50 p-10 text-center dark:border-white/[0.14] dark:bg-transparent">
-          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">No trades in {describeRangeInline(range)}.</p>
+          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">{guardrailDate ? `No trades on ${guardrailDayLabel}.` : `No trades in ${describeRangeInline(range)}.`}</p>
           <button
             type="button"
-            onClick={() => setRange(ALL_TIME)}
+            onClick={() => (guardrailDate ? setGuardrailDateFilter(null, null) : setRange(ALL_TIME))}
             className="mt-2 cursor-pointer text-xs font-medium text-sky-800 underline-offset-2 transition hover:underline dark:text-sky-300"
           >
             Clear filter

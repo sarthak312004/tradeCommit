@@ -7,7 +7,7 @@
 //   primary      'next' | 'create-journal' | 'finish' (what the main button does)
 //
 // The anchors are existing `data-tour` attributes / `data-tour-section` on the real UI, so the guide points at the
-// Journals section, journal Context and Add-trade buttons, and the AI Mentor orb.
+// Journals section, journal Context and Guardrails controls, Add-trade button, and AI Mentor orb.
 
 import { GUIDE_STEP } from '../../utils/onboardingGuide'
 
@@ -49,6 +49,17 @@ export const GUIDE_STEPS = {
     title: 'Give your journal context',
     body: 'Journal context is optional. Describe your strategy and rules whenever you’re ready; it helps your AI mentor compare trades with what you intended, not just what happened.',
     note: 'You can get AI feedback once five trades are in a review period, then add context later for a more specific evaluation.',
+    primary: 'next',
+    primaryLabel: 'Next',
+  },
+  [GUIDE_STEP.GUARDRAILS]: {
+    target: at('sidebar-guardrails'),
+    placement: 'right',
+    sidebar: true,
+    interactive: true,
+    title: 'Keep your risk rules visible',
+    body: 'Set the guardrails you want to follow: require a stop-loss, cap daily loss, limit trades per day, or set maximum risk per trade. The heatmap shows which logged days stayed within those rules.',
+    note: 'Guardrails are optional. Days without trades, or before setup, stay muted; select a day in the heatmap to review its trades.',
     primary: 'next',
     primaryLabel: 'Next',
   },

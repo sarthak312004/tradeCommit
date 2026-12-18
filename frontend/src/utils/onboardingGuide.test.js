@@ -115,6 +115,8 @@ test('a finished guide resolves to itself', () => {
 
 test('step navigation', () => {
   assert.equal(nextGuideStep(STEP.PLANNER), STEP.CREATE_JOURNAL)
+  assert.equal(nextGuideStep(STEP.JOURNAL_CONTEXT), STEP.GUARDRAILS)
+  assert.equal(previousGuideStep(STEP.JOURNAL_EXECUTION), STEP.GUARDRAILS)
   assert.equal(nextGuideStep(STEP.AI_MENTOR), null)
   assert.equal(previousGuideStep(STEP.JOURNAL_CONTEXT), null)
   assert.equal(previousGuideStep(STEP.AI_MENTOR), STEP.JOURNAL_EXECUTION)

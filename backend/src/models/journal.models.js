@@ -32,6 +32,18 @@ const journalAutoLogSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// Trading rules for this journal. `null` means never set; null fields mean a rule is off.
+const journalGuardrailsSchema = new mongoose.Schema(
+  {
+    stopLossRequired: { type: Boolean, default: false },
+    maxDailyLoss: { type: Number, min: 0, default: null },
+    maxTradesPerDay: { type: Number, min: 1, default: null },
+    maxRiskPerTrade: { type: Number, min: 0, default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const journalSchema = new mongoose.Schema(
   {
     journalName: {
@@ -65,6 +77,10 @@ const journalSchema = new mongoose.Schema(
     autoLog: {
       type: journalAutoLogSchema,
       default: () => ({}),
+    },
+    guardrails: {
+      type: journalGuardrailsSchema,
+      default: null,
     },
     owner: {
       type: mongoose.Schema.Types.ObjectId,

@@ -62,6 +62,14 @@ const normalizeContext = (context) => ({
         : [],
 })
 
+const normalizeGuardrails = (guardrails) => guardrails ? ({
+    stopLossRequired: guardrails.stopLossRequired === true,
+    maxDailyLoss: guardrails.maxDailyLoss ?? null,
+    maxTradesPerDay: guardrails.maxTradesPerDay ?? null,
+    maxRiskPerTrade: guardrails.maxRiskPerTrade ?? null,
+    updatedAt: guardrails.updatedAt ?? null,
+}) : null
+
 const normalizeAutoLog = (autoLog) => ({
     enabled: Boolean(autoLog?.enabled),
     brokerId: autoLog?.brokerId || "custom",
@@ -115,6 +123,7 @@ const normalizeJournalForFrontend = (journal) => ({
     mode: journal.mode === "backtest" ? "backtest" : "live",
     currency: journal.currency ?? DEFAULT_CURRENCY,
     context: normalizeContext(journal.context),
+    guardrails: normalizeGuardrails(journal.guardrails),
     autoLog: normalizeAutoLog(journal.autoLog),
     readOnly: journal.readOnly === true,
     createdAt: journal.createdAt ?? new Date().toISOString(),
@@ -341,6 +350,19 @@ function JournalContextProvider({children}){
                 ? { ...journal, autoLog: normalizeAutoLog({ ...journal.autoLog, ...autoLogPatch }) }
                 : journal
         )))
+    }
+
+    const updateJournalGuardrails = async (id, guardrails) => {
+        if (isPending(id)) throw new Error("This journal is still being created. Try again in a moment.")
+        const response = await fetch(`${API_BASE}/${id}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ guardrails })
+        })
+        const saved = normalizeJournalForFrontend(await readJson(response))
+        setJournals((current) => current.map((journal) => journal.id === id ? { ...journal, guardrails: saved.guardrails } : journal))
+        return saved.guardrails
     }
 
     const deleteJournal = async (id) => {
@@ -595,6 +617,7 @@ function JournalContextProvider({children}){
             updateJournal,
             updateJournalMode,
             updateJournalContext,
+            updateJournalGuardrails,
             updateJournalAutoLogState,
             deleteJournal,
             selectJournal,

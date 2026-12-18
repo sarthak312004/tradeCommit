@@ -23,6 +23,7 @@ export const GUIDE_STEP = Object.freeze({
   PLANNER: 'planner',
   CREATE_JOURNAL: 'create-journal',
   JOURNAL_CONTEXT: 'journal-context',
+  GUARDRAILS: 'guardrails',
   JOURNAL_EXECUTION: 'journal-execution',
   AI_MENTOR: 'ai-mentor',
 })
@@ -32,6 +33,7 @@ export const GUIDE_STEP_ORDER = Object.freeze([
   GUIDE_STEP.PLANNER,
   GUIDE_STEP.CREATE_JOURNAL,
   GUIDE_STEP.JOURNAL_CONTEXT,
+  GUIDE_STEP.GUARDRAILS,
   GUIDE_STEP.JOURNAL_EXECUTION,
   GUIDE_STEP.AI_MENTOR,
 ])
@@ -40,12 +42,13 @@ export const GUIDE_STAGE = Object.freeze({
   [GUIDE_STEP.PLANNER]: 'plan',
   [GUIDE_STEP.CREATE_JOURNAL]: 'journal',
   [GUIDE_STEP.JOURNAL_CONTEXT]: 'journal',
+  [GUIDE_STEP.GUARDRAILS]: 'journal',
   [GUIDE_STEP.JOURNAL_EXECUTION]: 'journal',
   [GUIDE_STEP.AI_MENTOR]: 'feedback',
 })
 
 const STATE_VERSION = 1
-const JOURNAL_STEPS = new Set([GUIDE_STEP.JOURNAL_CONTEXT, GUIDE_STEP.JOURNAL_EXECUTION, GUIDE_STEP.AI_MENTOR])
+const JOURNAL_STEPS = new Set([GUIDE_STEP.JOURNAL_CONTEXT, GUIDE_STEP.GUARDRAILS, GUIDE_STEP.JOURNAL_EXECUTION, GUIDE_STEP.AI_MENTOR])
 const STATUSES = new Set(Object.values(GUIDE_STATUS))
 
 const storageKey = (username) => `tradecommit:onboarding-guide:v${STATE_VERSION}:${String(username).toLowerCase()}`
@@ -198,7 +201,8 @@ export const nextGuideStep = (step) => GUIDE_STEP_ORDER[GUIDE_STEP_ORDER.indexOf
 
 /** Back never returns to `create-journal` from the journal steps: that step completes itself once a journal exists. */
 export const previousGuideStep = (step) => {
-  if (step === GUIDE_STEP.JOURNAL_EXECUTION) return GUIDE_STEP.JOURNAL_CONTEXT
+  if (step === GUIDE_STEP.JOURNAL_EXECUTION) return GUIDE_STEP.GUARDRAILS
+  if (step === GUIDE_STEP.GUARDRAILS) return GUIDE_STEP.JOURNAL_CONTEXT
   if (step === GUIDE_STEP.AI_MENTOR) return GUIDE_STEP.JOURNAL_EXECUTION
   if (step === GUIDE_STEP.CREATE_JOURNAL) return GUIDE_STEP.PLANNER
   return null
