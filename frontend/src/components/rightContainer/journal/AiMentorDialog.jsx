@@ -25,7 +25,7 @@ const MODES = [
  * The Review tab stays mounted once opened, so a review being written is never lost when you look at the history.
  * Rendered in a portal because the page header uses backdrop-blur, which would trap `fixed` children.
  */
-function AiMentorDialog({ journalId, journalName, currency, isOpen, onClose, onOpenContext, onAddTrade, onReviewReady, initialRange = null, earliestTradeDate = null, demoReview = null, guideOverlayActive = false, portalTarget = document.body }) {
+function AiMentorDialog({ journalId, journalName, currency, isOpen, onClose, onAddTrade, onReviewReady, initialRange = null, earliestTradeDate = null, demoReview = null, guideOverlayActive = false, portalTarget = document.body }) {
   const [mode, setMode] = useState('review') // 'review' | 'history'
   // dates handed to the Review tab when a review is reopened from the history
   const [rangeSeed, setRangeSeed] = useState(null)
@@ -172,7 +172,6 @@ function AiMentorDialog({ journalId, journalName, currency, isOpen, onClose, onO
                   seed={rangeSeed}
                   journalRange={initialRange}
                   earliestTradeDate={earliestTradeDate}
-                  onOpenContext={onOpenContext}
                   onAddTrade={onAddTrade}
                   quota={quota}
                   onAccess={reportAccess}

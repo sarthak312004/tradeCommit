@@ -63,6 +63,7 @@ function createReviewPdf(PdfConstructor, review, { from, to, generatedAt, stats,
   y += 2
   write(review.headline, { size: 15, bold: true, gap: 3, color: [24, 39, 57] })
   write(review.summary, { size: 10, gap: 2 })
+  if (nonEmpty(review.contextNote)) write(review.contextNote, { size: 9, color: [55, 85, 110], gap: 2 })
 
   if (nonEmpty(review.discipline?.explanation)) {
     heading('About your rules')

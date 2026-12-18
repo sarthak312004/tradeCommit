@@ -9,7 +9,6 @@ export const ONBOARDING_WORKFLOW_STAGES = Object.freeze([
     label: 'JOURNAL',
     requiredActions: [
       { id: 'journal_created', label: 'Create a journal' },
-      { id: 'journal_context_saved', label: 'Save journal context' },
       { id: 'trade_logged', label: 'Log a trade' },
     ],
   },

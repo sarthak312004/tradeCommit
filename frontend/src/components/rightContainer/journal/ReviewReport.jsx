@@ -437,6 +437,11 @@ export function Review({ review, period = 'week', stats = null, currency }) {
         <h2 className={`${SERIF} text-[26px] font-medium leading-[1.15] tracking-[-0.025em] text-zinc-900 dark:text-zinc-50`}>{review.headline}</h2>
         <Clamp className="text-[15px] leading-7 text-zinc-700 dark:text-zinc-300">{review.summary}</Clamp>
         {stats && <WeekStats week={stats} currency={currency} />}
+        {review.contextNote && (
+          <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-6 text-sky-900 dark:border-sky-400/20 dark:bg-sky-400/10 dark:text-sky-200">
+            {review.contextNote}
+          </p>
+        )}
       </header>
 
       {flywheel && <Flywheel flywheel={flywheel} />}

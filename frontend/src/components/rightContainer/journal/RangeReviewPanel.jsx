@@ -165,7 +165,7 @@ const isCutOff = (error) =>
  * `quota` is the dialog's freshest copy of the allowance, `onAccess` hands every response's allowance back to the dialog,
  * and `onBusyChange` tells the dialog while a review is being written.
  */
-function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTradeDate, isOpen, onOpenContext, onAddTrade, quota = null, onAccess, onBusyChange, onRefreshQuota, onReviewReady }) {
+function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTradeDate, isOpen, onAddTrade, quota = null, onAccess, onBusyChange, onRefreshQuota, onReviewReady }) {
   const [range, setRange] = useState(() => {
     const today = todayKey()
     if (seed?.from && seed?.to) return { preset: 'custom', from: seed.from < oldestAllowed(today) ? oldestAllowed(today) : seed.from, to: seed.to > today ? today : seed.to }
@@ -356,25 +356,6 @@ function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTra
     }
     if (!data) return null
 
-    const hasStrategyText = data.hasStrategyText ?? data.hasStrategy
-
-    if (!hasStrategyText) {
-      return (
-        <EmptyState
-          title="Write your strategy first"
-          action={
-            onOpenContext && (
-              <button type="button" onClick={onOpenContext} className={buttonPrimary}>
-                Open journal context
-              </button>
-            )
-          }
-        >
-          The mentor checks every trade against the rules you committed to. Add your strategy in this journal's context (entries, risk per trade, stops, hours) and come back.
-        </EmptyState>
-      )
-    }
-
     // a saved review is shown even when the range has since dropped below the minimum
     if (!review && data.access?.reason === 'not_enough_trades') {
       const target = data.access.threshold ?? 5
@@ -404,23 +385,6 @@ function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTra
       )
     }
 
-    if (!data.hasStrategy) {
-      return (
-        <EmptyState
-          title="Add more detail to your strategy"
-          action={
-            onOpenContext && (
-              <button type="button" onClick={onOpenContext} className={buttonPrimary}>
-                Update journal context
-              </button>
-            )
-          }
-        >
-          Your strategy is saved, but the mentor needs at least {data.strategyMinimumLength ?? 15} characters of rules to review trades against. Add a little more detail and come back.
-        </EmptyState>
-      )
-    }
-
     if (!review) {
       const capped = locked && (lock.reason === 'daily_limit' || lock.reason === 'weekly_limit')
       return (
@@ -434,7 +398,14 @@ function RangeReviewPanel({ journalId, currency, seed, journalRange, earliestTra
         >
           {locked
             ? lock.message
-            : `Over ${plural(data.days, 'day')}. The mentor checks your trades against your strategy${data.planning?.plans ? ' and your written plans' : ''}, then looks at how your habits changed.`}
+            : data.hasStrategy
+              ? `Over ${plural(data.days, 'day')}. The mentor checks your trades against your strategy${data.planning?.plans ? ' and your written plans' : ''}, then looks at how your habits changed.`
+              : `Over ${plural(data.days, 'day')}. The mentor reviews patterns in your trade logs${data.planning?.plans ? ' and written plans' : ''}.`}
+          {!locked && !data.hasStrategy && (
+            <span className="mt-3 block text-xs text-zinc-500 dark:text-zinc-400">
+              Journal context is optional. Add your strategy and risk rules for a more specific evaluation against your own trading approach.
+            </span>
+          )}
           {!locked && allowance && <span className="mt-3 block text-xs text-zinc-500 dark:text-zinc-400">This uses one review once it is delivered. {allowance}.</span>}
           {error && (
             <span role="alert" className="mt-5 block rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-left text-[13px] leading-6 text-rose-800 dark:border-rose-400/20 dark:bg-rose-400/10 dark:text-rose-300">

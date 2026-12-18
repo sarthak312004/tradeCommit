@@ -615,10 +615,6 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
               closeMentor()
               handleOpenNewTrade()
             }}
-            onOpenContext={() => {
-              closeMentor()
-              handleOpenContext()
-            }}
           />
         </Suspense>
       )}

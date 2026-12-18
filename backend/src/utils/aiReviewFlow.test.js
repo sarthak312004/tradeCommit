@@ -83,10 +83,10 @@ describe("AI feedback end to end", { skip: !MONGO && "set TEST_MONGODB_URL to ru
   });
 
   // a trader with a journal that has a strategy and 5 trades in the week of Mon 2026-09-28
-  const makeTrader = async () => {
+  const makeTrader = async ({ context = { strategy: "Trade only breakouts with a 1R stop and risk 1% per trade" } } = {}) => {
     const n = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
     const user = await models.User.create({ username: `u${n}`, email: `u${n}@example.com` });
-    const journal = await models.Journal.create({ journalName: "J", owner: user._id, context: { strategy: "Trade only breakouts with a 1R stop and risk 1% per trade" } });
+    const journal = await models.Journal.create({ journalName: "J", owner: user._id, context });
     for (let day = 28; day <= 32; day += 1) {
       const date = day <= 30 ? `2026-09-${day}` : `2026-10-0${day - 30}`;
       await models.Trade.create({ date: new Date(`${date}T00:00:00Z`), assetName: "EURUSD", quantity: 1, direction: "long", entryPrice: 1, exitPrice: 1.01, stopLoss: 0.99, owner: user._id, journal: journal._id });
@@ -119,6 +119,26 @@ describe("AI feedback end to end", { skip: !MONGO && "set TEST_MONGODB_URL to ru
     assert.equal(again.status, 200);
     assert.equal(geminiCalls.length, 1, "no second Gemini call for an unchanged range");
     assert.equal((await rows(t)).length, 1);
+  });
+
+  test("range feedback can be generated without journal context and carries an evaluation note", async () => {
+    useGemini(() => ok());
+    const t = await makeTrader({ context: null });
+    const res = await postRange(t);
+    assert.equal(res.status, 200);
+    assert.match(res.body.data.review.contextNote, /Journal context is optional/);
+    assert.equal(res.body.data.review.ruleChecks.length, 0);
+    assert.deepEqual((await rows(t)).map((r) => r.ok), [true]);
+  });
+
+  test("weekly feedback can be generated without journal context and carries an evaluation note", async () => {
+    useGemini(() => ok());
+    const t = await makeTrader({ context: null });
+    const res = await call(t, "POST", "ai-review", { weekStart: "2026-09-28" });
+    assert.equal(res.status, 200);
+    assert.match(res.body.data.review.contextNote, /Journal context is optional/);
+    assert.equal(res.body.data.review.ruleChecks.length, 0);
+    assert.deepEqual((await rows(t)).map((r) => r.ok), [true]);
   });
 
   test("successful weekly feedback is saved and charged once", async () => {

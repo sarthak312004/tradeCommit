@@ -62,6 +62,7 @@ const weekBreakdown = (rangeTrades, currency) => {
 export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, priorTrades, allTradesToDate, planEntries = [], plansTruncated = false, lastCommitment = null }) => {
   const currency = journal.currency ?? "USD";
   const context = journal.context ?? {};
+  const strategyText = htmlToPlainText(context.strategy ?? "").trim();
   const quality = inspectMentorData({ journal, trades: rangeTrades });
 
   const detailed = rangeTrades.slice(-MAX_RANGE_DETAILED);
@@ -125,7 +126,7 @@ export const buildRangePrompt = ({ journal, rangeStart, rangeEnd, rangeTrades, p
     `PERIOD UNDER REVIEW: ${rangeStart} to ${rangeEnd} (inclusive), chosen by the trader`,
     "",
     "=== TRADER'S WRITTEN STRATEGY (the rules they committed to) ===",
-    htmlToPlainText(context.strategy),
+    strategyText.length >= 15 ? strategyText : "(no usable written strategy; assess only observable trade-log patterns and do not invent rules)",
     defaults.length ? `\nProperties the trader tracks on every trade: ${defaults.join(", ")}` : null,
     "",
     condensed.length || skipped

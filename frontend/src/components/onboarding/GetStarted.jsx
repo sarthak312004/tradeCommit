@@ -14,32 +14,33 @@ const bigSecondary =
 // Fallback only: the real number comes from the server (progress.target).
 const DEFAULT_TRADE_TARGET = 5
 
-/** "1 of 3 done" strip: create a journal, write strategy context, get AI feedback. */
+/** Progress through a journal and AI feedback; written context is helpful but optional. */
 function ProgressChecklist({ hasJournal, hasStrategy, mentorProgress }) {
   const tradeTarget = mentorProgress?.target ?? DEFAULT_TRADE_TARGET
   const tradeCount = Math.min(mentorProgress?.count ?? 0, tradeTarget)
   const steps = [
     { label: 'Create a journal', done: hasJournal },
-    { label: 'Write strategy context', done: hasStrategy },
+    { label: 'Add journal context', done: hasStrategy, optional: true },
     { label: 'Get AI feedback', done: Boolean(mentorProgress?.completed), note: `${tradeCount} of ${tradeTarget} trades logged` },
   ]
-  const doneCount = steps.filter((step) => step.done).length
+  const requiredSteps = steps.filter((step) => !step.optional)
+  const doneCount = requiredSteps.filter((step) => step.done).length
 
   return (
     <div className="mt-6 border-t border-zinc-200 pt-5 dark:border-white/[0.10]">
       <div className="mb-3 flex items-center justify-between">
         <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">Getting started</p>
-        <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">{doneCount} of {steps.length} done</p>
+        <p className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">{doneCount} of {requiredSteps.length} required steps done</p>
       </div>
       <div
         role="progressbar"
         aria-valuemin={0}
-        aria-valuemax={steps.length}
+        aria-valuemax={requiredSteps.length}
         aria-valuenow={doneCount}
         aria-label="Getting started progress"
         className="mb-4 h-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/[0.10]"
       >
-        <div className="h-full rounded-full bg-sky-600 transition-[width] duration-500 dark:bg-sky-400" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-sky-600 transition-[width] duration-500 dark:bg-sky-400" style={{ width: `${(doneCount / requiredSteps.length) * 100}%` }} />
       </div>
       <ul className="space-y-2">
         {steps.map((step) => (

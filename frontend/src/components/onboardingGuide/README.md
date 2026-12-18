@@ -3,7 +3,7 @@
 The main guide introduces the trading workflow in this order:
 
 1. **Plan:** plans live in a journal's calendar, alongside its trades.
-2. **Journal:** create a journal, describe its context, and log a trade.
+2. **Journal:** create a journal and log trades; adding context is optional and helps make later feedback more specific.
 3. **AI feedback:** receive a weekly or date-range mentor review.
 
 The first plan step is explanatory because a journal calendar is available only after a journal exists. The later steps

@@ -8,7 +8,7 @@ import { Trade } from "../models/trade.models.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { sanitizeReview, REVIEW_SCHEMA } from "../utils/aiMentorPrompt.js";
+import { JOURNAL_CONTEXT_NOTE, sanitizeReview, REVIEW_SCHEMA } from "../utils/aiMentorPrompt.js";
 import { buildRangePrompt, RANGE_SYSTEM_PROMPT } from "../utils/aiRangePrompt.js";
 import { isUserBusy, markUserBusy, releaseUser } from "../utils/aiJobGuard.js";
 import { aiContextFor, evaluateAccess, isGenerating, withUsageReservation } from "../utils/aiQuota.js";
@@ -109,7 +109,7 @@ const loadRange = async ({ ownerId, journalId, start, end }) => {
     planEntries,
     plansTruncated,
     strategyText: strategy.trim(),
-    hasStrategy: strategy.length >= MIN_STRATEGY_LENGTH,
+    hasStrategy: strategy.trim().length >= MIN_STRATEGY_LENGTH,
     inputHash,
     contextHash,
     // --- the shape aiQuota.evaluateAccess reads (it was written for weeks) ---
@@ -156,7 +156,16 @@ const generate = async (range, ai) => {
   // Gemini rate limit, a full queue, a timeout or an unusable answer, deletes the reservation: no allowance is used.
   return withUsageReservation({ ownerId, journalId: range.journal._id, weekStart: range.rangeStart, ...ai }, async () => {
     const { result, model } = await runQueued(() => generateJson({ system: RANGE_SYSTEM_PROMPT, prompt, schema: REVIEW_SCHEMA }));
-    const review = sanitizeReview(result, tradeLabels, { hasPlanContext, weekStart: range.rangeStart, weekEnd: range.rangeEnd, maxPlanDays: MAX_PLAN_DAYS_IN_REVIEW, hasLast, closedCount, leakReport });
+    const review = sanitizeReview(result, tradeLabels, {
+      hasPlanContext,
+      weekStart: range.rangeStart,
+      weekEnd: range.rangeEnd,
+      maxPlanDays: MAX_PLAN_DAYS_IN_REVIEW,
+      hasLast,
+      closedCount,
+      leakReport,
+      contextNote: range.hasStrategy ? "" : JOURNAL_CONTEXT_NOTE,
+    });
     if (!review.summary || !review.headline) throw new ApiError(502, "The AI returned an incomplete review. Please try again.");
 
     const persistStarted = Date.now();
@@ -200,9 +209,6 @@ export const createRangeReview = asyncHandler(async (req, res) => {
   const ai = aiContextFor(req.user); // this user's caps (entitlements) and budget pool (plan)
   assertEntitled(ai.entitlements, "aiRangeReviews", "Date-range AI reviews are part of the Pro plan.");
   const range = await loadRange({ ownerId, journalId: requireJournalId(req), start: req.body?.start, end: req.body?.end });
-  if (!range.hasStrategy) {
-    throw new ApiError(400, "Write your strategy in this journal's Context first, so the mentor has rules to check your trades against.");
-  }
   if (range.rangeTrades.length === 0) throw new ApiError(400, "There are no trades in this date range to review.");
 
   const key = `${range.journal._id}:${range.rangeStart}:${range.rangeEnd}`;

@@ -7,7 +7,7 @@ import { Trade } from "../models/trade.models.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { buildMentorPrompt, REVIEW_SCHEMA, sanitizeReview, SYSTEM_PROMPT } from "../utils/aiMentorPrompt.js";
+import { buildMentorPrompt, JOURNAL_CONTEXT_NOTE, REVIEW_SCHEMA, sanitizeReview, SYSTEM_PROMPT } from "../utils/aiMentorPrompt.js";
 import { aiContextFor, evaluateAccess, getQuotaSnapshot, withUsageReservation } from "../utils/aiQuota.js";
 import { isUserBusy, markUserBusy, releaseUser } from "../utils/aiJobGuard.js";
 import { generateJson } from "../utils/gemini.js";
@@ -89,7 +89,7 @@ const loadWeek = async (req) => {
     )
     .digest("hex");
 
-  return { journal, weekStart, weekEnd, weekTrades, priorTrades, allTradesToDate, planEntries, hasStrategy: strategy.length >= MIN_STRATEGY_LENGTH, inputHash, contextHash, isClosed: weekEnd < todayKey() };
+  return { journal, weekStart, weekEnd, weekTrades, priorTrades, allTradesToDate, planEntries, hasStrategy: strategy.trim().length >= MIN_STRATEGY_LENGTH, inputHash, contextHash, isClosed: weekEnd < todayKey() };
 };
 
 // { trades, closed, netPnl, winRate, expectancyR, rewardRisk, payoffRatio, avgRrr (legacy alias of expectancyR) }
@@ -125,7 +125,15 @@ const generate = async (week, ai) => {
   // is unusable, the reservation is deleted and the trader's daily/weekly allowance is untouched.
   return withUsageReservation({ ownerId, journalId: week.journal._id, weekStart: week.weekStart, ...ai }, async () => {
     const { result, model } = await runQueued(() => generateJson({ system: SYSTEM_PROMPT, prompt, schema: REVIEW_SCHEMA }));
-    const review = sanitizeReview(result, tradeLabels, { hasPlanContext, weekStart: week.weekStart, weekEnd: week.weekEnd, hasLast, closedCount, leakReport });
+    const review = sanitizeReview(result, tradeLabels, {
+      hasPlanContext,
+      weekStart: week.weekStart,
+      weekEnd: week.weekEnd,
+      hasLast,
+      closedCount,
+      leakReport,
+      contextNote: week.hasStrategy ? "" : JOURNAL_CONTEXT_NOTE,
+    });
     if (!review.summary || !review.headline) throw new ApiError(502, "The AI returned an incomplete review. Please try again.");
 
     const persistStarted = Date.now();
@@ -153,9 +161,6 @@ export const getAiReview = asyncHandler(async (req, res) => {
 // trader's caps and the shared daily budget, then asks Gemini (through the queue) and saves the result.
 export const createAiReview = asyncHandler(async (req, res) => {
   const week = await loadWeek(req);
-  if (!week.hasStrategy) {
-    throw new ApiError(400, "Write your strategy in this journal's Context first, so the mentor has rules to check your trades against.");
-  }
   if (week.weekTrades.length === 0) throw new ApiError(400, "There are no trades in this week to review.");
 
   const ownerId = req.user._id;

@@ -16,6 +16,18 @@ test("workflow completion requires a plan, Journal, trade, and Mentor action wit
   assert.equal(hasCompletedOnboardingWorkflow(REQUIRED_ONBOARDING_ACTIONS), true);
 });
 
+test("journal context is optional for onboarding workflow completion", () => {
+  const actions = [
+    ONBOARDING_ACTION.PLAN_CREATED,
+    ONBOARDING_ACTION.JOURNAL_CREATED,
+    ONBOARDING_ACTION.TRADE_LOGGED,
+    ONBOARDING_ACTION.MENTOR_REVIEW_CREATED,
+  ];
+
+  assert.equal(REQUIRED_ONBOARDING_ACTIONS.includes(ONBOARDING_ACTION.JOURNAL_CONTEXT_SAVED), false);
+  assert.equal(hasCompletedOnboardingWorkflow(actions), true);
+});
+
 test("duplicate saved actions do not prevent workflow completion", () => {
   assert.equal(
     hasCompletedOnboardingWorkflow([...REQUIRED_ONBOARDING_ACTIONS, REQUIRED_ONBOARDING_ACTIONS[0]]),

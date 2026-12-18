@@ -97,14 +97,17 @@ export const REVIEW_SCHEMA = {
   required: ["headline", "summary", "discipline", "ruleChecks", "strengths", "issues", "flywheel", "nextWeek", "mentorNote"],
 };
 
+export const JOURNAL_CONTEXT_NOTE =
+  "Journal context is optional, but adding your strategy, risk rules, and tracked setup details helps the mentor compare each trade with your intent and give more specific, useful feedback.";
+
 /* ------------------------------- prompt ------------------------------- */
 
 export const SYSTEM_PROMPT = `You are an experienced, candid trading mentor reviewing one trader's journal for one week. You are reviewing PROCESS and DISCIPLINE first and results second.
 
 Your job:
 0. Follow the journal-mode-specific instructions and data-quality notes in the user prompt. Never treat unknown/missing properties as negative evidence; qualify unsupported claims.
-1. Read the trader's written strategy and break it into concrete, checkable rules (entry conditions, risk per trade, stop-loss use, position sizing, trading hours, instruments, max trades, news days, anything else they wrote).
-2. Compare each rule with what the trader ACTUALLY did in this week's trade logs (prices, stops, sizes, notes, custom properties) and decide: followed, broken, or unclear (the logs don't contain enough to tell). Cite the trades involved using their T-numbers (e.g. "T3").
+1. If a usable written strategy is present, break it into concrete, checkable rules (entry conditions, risk per trade, stop-loss use, position sizing, trading hours, instruments, max trades, news days, anything else they wrote). If it is absent or marked insufficient, do not invent rules; assess only observable patterns in the logs and explain that rule adherence cannot be assessed without written context.
+2. When written rules are present, compare each with what the trader ACTUALLY did in the trade logs (prices, stops, sizes, notes, custom properties) and decide: followed, broken, or unclear (the logs don't contain enough to tell). Cite the trades involved using their T-numbers (e.g. "T3"). When no usable rules are present, return no rule checks.
 3. Separate outcome from process. A loss that followed every rule is a good trade. A win that broke the rules is a warning, not a success. Say so plainly.
 4. Money and time leaks: the prompt contains a block "MONEY AND TIME LEAKS FOUND BY THE APP". The app measured them from the logs and shows the same list to the trader, so treat every number in it as ground truth: quote the amounts and counts exactly as written, never recompute them, and never add new leaks of your own to that list. Your job is to explain, from the trader's own notes and properties, what the trades in each leak have in common. If the notes do not explain it, say the reason is not recorded. A leak amount is what those trades netted; it shows where money went and does not prove what caused it, so do not say a leak "caused" the loss.
 5. Do not give an overall verdict on the trader's strategy and do not tell the trader to keep, tweak or abandon it. Do not comment on market conditions: you have no market data. Say only what the trader's own logs show.
@@ -153,7 +156,7 @@ Output rules:
 - headline: one sentence verdict of the week (max 140 characters).
 - summary: 2 to 4 sentences.
 - discipline.explanation: 1 to 3 sentences on how closely the trades followed the written rules, naming the rules that mattered most. No score, no percentage, no rating word like "excellent" or "poor".
-- ruleChecks: 3 to 8 of the most important rules from the strategy. "trades" lists T-numbers, or an empty list for week-wide rules.
+- ruleChecks: 3 to 8 of the most important rules from the strategy when usable written rules are present; otherwise an empty list. "trades" lists T-numbers, or an empty list for week-wide rules.
 - strengths: 1 to 2 items about what the logs genuinely support (not what a backtest guarantees), each with the T-numbers involved when they are specific trades. issues: 0 to 2 items that are NOT already in flywheel.leaks or in the MONEY AND TIME LEAKS block, for example logging gaps where checkbox properties contradict the written notes. Do not repeat a leak here.
 - planAlignment: ONLY when the TRADER'S TRADE PLANS block is present, otherwise omit it. summary: 1 to 3 sentences on how closely execution matched the plans, treating plans that were not triggered or skipped and unplanned trades as neutral facts. days: one item per day that has a plan or a trade, using the date as written in the prompt. status is "executed_as_planned", "executed_with_differences", "plan_not_taken" (not triggered or skipped), or "unplanned_trade". detail: 1 or 2 sentences. trades: T-numbers involved, or an empty list.
 - flywheel: always present, following the rules above. Text fields are plain sentences. leaks[].cost is short ("-INR 2,909 over 3 trades"). carryForward fields are one sentence each.
@@ -392,6 +395,7 @@ export const buildPlanSection = ({ planEntries, shown, extraTrades = [], weekSta
 export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, priorTrades, allTradesToDate, planEntries = [], lastCommitment = null }) => {
   const currency = journal.currency ?? "USD";
   const context = journal.context ?? {};
+  const strategyText = htmlToPlainText(context.strategy ?? "").trim();
   const quality = inspectMentorData({ journal, trades: weekTrades });
 
   const shown = weekTrades.slice(0, MAX_WEEK_TRADES);
@@ -447,7 +451,7 @@ export const buildMentorPrompt = ({ journal, weekStart, weekEnd, weekTrades, pri
     `WEEK UNDER REVIEW: ${weekStart} (Monday) to ${weekEnd} (Sunday)`,
     "",
     "=== TRADER'S WRITTEN STRATEGY (the rules they committed to) ===",
-    htmlToPlainText(context.strategy),
+    strategyText.length >= 15 ? strategyText : "(no usable written strategy; assess only observable trade-log patterns and do not invent rules)",
     defaults.length ? `\nProperties the trader tracks on every trade: ${defaults.join(", ")}` : null,
     "",
     "=== THIS WEEK'S TRADES, as logged ===",
@@ -559,7 +563,7 @@ const sanitizeLeakReport = (report) => {
 };
 
 /** Never trust the model's JSON blindly: clamp lengths, enforce the enums, resolve trade references. */
-export const sanitizeReview = (raw, tradeLabels, { hasPlanContext = false, weekStart = "", weekEnd = "", maxPlanDays = 14, hasLast = false, closedCount = 0, leakReport = null } = {}) => {
+export const sanitizeReview = (raw, tradeLabels, { hasPlanContext = false, weekStart = "", weekEnd = "", maxPlanDays = 14, hasLast = false, closedCount = 0, leakReport = null, contextNote = "" } = {}) => {
   const discipline = raw?.discipline ?? {};
 
   const ruleChecks = list(raw?.ruleChecks, 8, (item) => {
@@ -592,5 +596,6 @@ export const sanitizeReview = (raw, tradeLabels, { hasPlanContext = false, weekS
     planAlignment: hasPlanContext ? sanitizePlanAlignment(raw?.planAlignment, tradeLabels, weekStart, weekEnd, maxPlanDays) : null,
     nextWeek: list(raw?.nextWeek, 3, (item) => text(item, 300) || null),
     mentorNote: text(raw?.mentorNote, 700),
+    contextNote: text(contextNote, 500),
   };
 };
