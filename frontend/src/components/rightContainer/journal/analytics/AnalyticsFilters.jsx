@@ -17,13 +17,12 @@ function FilterSelect({ label, value, onChange, options, allLabel, withNone, sho
 }
 
 /** Instrument / strategy / setup filters. They apply to every tab. Date range and journal come from the journal header. */
-function AnalyticsFilters({ filters, onChange, options, hasStrategy, hasSetup, alignRight = false }) {
+function AnalyticsFilters({ filters, onChange, options, hasStrategy, hasSetup }) {
   const active = Boolean(filters.instrument || filters.strategy || filters.setup)
   const set = (key) => (value) => onChange({ ...filters, [key]: value })
   return (
-    <div className={`flex flex-wrap items-end gap-x-3 gap-y-2 ${alignRight ? 'justify-end' : ''}`}>
-      <div className={`grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3 ${alignRight ? '' : 'flex-1'}`}>
-        <FilterSelect label="Instrument" showLabel={false} value={filters.instrument} onChange={set('instrument')} options={options.instruments} allLabel="All instruments" />
+    <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+      <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:grid-cols-3">
         {hasStrategy && <FilterSelect label="Strategy" value={filters.strategy} onChange={set('strategy')} options={options.strategies} allLabel="All strategies" withNone />}
         {hasSetup && <FilterSelect label="Setup" value={filters.setup} onChange={set('setup')} options={options.setups} allLabel="All setups" withNone />}
       </div>

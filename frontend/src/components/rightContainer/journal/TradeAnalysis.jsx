@@ -8,7 +8,6 @@ import { AnalyticsAccessContext } from './analytics/accessContext'
 import { DrawdownChart } from './analytics/charts'
 import { EmptyNote, TabLoading } from './analytics/parts'
 import { computeAnalytics, formatMoney, formatPercent, formatR, formatRatio, toneOf } from '../../../utils/tradeAnalytics'
-import { MIN_RELIABLE_SAMPLE } from '../../../utils/tradeMetrics'
 import { applyTradeFilters, detectFieldRoles, discoverFields, filterOptions, UNTAGGED } from '../../../utils/tradeBreakdowns'
 import { accessStatus, canViewMetric, isTabLocked, lockedMetricIds, TAB_METRICS } from '../../../config/analyticsAccess'
 import { useProfile } from '../../../hooks/useProfile'
@@ -160,7 +159,6 @@ function TradeAnalysis({ trades, allTrades, range, currency, rangeLabel, mode })
   // reward-to-risk in R when stops are logged, otherwise the same idea by amount
   const rewardRisk = stats.rewardRisk ?? stats.payoffRatio
   const risk = stats.riskConsistency
-  const lowSample = hasClosed && !stats.sample.reliable
   const modeLabel = mode === 'backtest' ? 'Backtest journal' : mode === 'live' ? 'Live journal' : null
   const rSampleHint = stats.rSample > 0 && stats.rSample < stats.closedTrades ? `from ${stats.rSample} of ${stats.closedTrades} trades with a stop loss` : null
 
@@ -348,52 +346,59 @@ function TradeAnalysis({ trades, allTrades, range, currency, rangeLabel, mode })
           )}
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Analysis views"
-          className="flex items-center gap-1 self-start overflow-x-auto rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-1 dark:border-white/[0.08] dark:bg-white/[0.03]"
-        >
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              id={`analysis-tab-${item.id}`}
-              aria-selected={tab === item.id}
-              aria-controls="analysis-panel"
-              onClick={() => setTab(item.id)}
-              className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                tab === item.id
-                  ? 'bg-white text-zinc-900 shadow-sm dark:bg-white/[0.1] dark:text-zinc-100 dark:shadow-none'
-                  : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
-              }`}
+        <div className="flex flex-wrap items-center justify-end gap-2 self-start">
+          <MetricGate id="analyticsFilters" variant="inline">
+            <select
+              aria-label="Instrument"
+              value={filters.instrument}
+              onChange={(event) => setFilters({ ...filters, instrument: event.target.value })}
+              className="h-8 min-w-32 cursor-pointer rounded-lg border border-zinc-300 bg-white px-2.5 text-xs text-zinc-800 outline-none transition focus:border-sky-500 dark:border-white/[0.12] dark:bg-panel dark:text-zinc-100"
             >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Filters bar */}
-      <div className="border-t border-zinc-300 px-5 pt-3 sm:px-6 dark:border-white/[0.12]">
-        <div className={lowSample ? 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2' : ''}>
-          {lowSample && (
-            <p className="min-w-[220px] text-xs leading-snug text-sky-800 dark:text-sky-300">
-              Small sample: ratios are less reliable below {MIN_RELIABLE_SAMPLE} closed trades.
-            </p>
-          )}
-          <div className={lowSample ? 'ml-auto min-w-[320px] flex-1' : ''}>
-            <MetricGate id="analyticsFilters" variant="inline" className="pb-4">
-              <div className="pb-4">
-                <AnalyticsFilters filters={filters} onChange={setFilters} options={options} hasStrategy={Boolean(roles.strategy)} hasSetup={Boolean(roles.setup)} alignRight={lowSample} />
-                {tab === 'compare' && filtersActive && (
-                  <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-400">Filters apply here too. The date range above is replaced by the two periods below.</p>
-                )}
-              </div>
-            </MetricGate>
+              <option value="">All instruments</option>
+              {options.instruments.map((instrument) => (
+                <option key={instrument} value={instrument}>{instrument}</option>
+              ))}
+            </select>
+          </MetricGate>
+          <div
+            role="tablist"
+            aria-label="Analysis views"
+            className="flex items-center gap-1 overflow-x-auto rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-1 dark:border-white/[0.08] dark:bg-white/[0.03]"
+          >
+            {TABS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`analysis-tab-${item.id}`}
+                aria-selected={tab === item.id}
+                aria-controls="analysis-panel"
+                onClick={() => setTab(item.id)}
+                className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  tab === item.id
+                    ? 'bg-white text-zinc-900 shadow-sm dark:bg-white/[0.1] dark:text-zinc-100 dark:shadow-none'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
+
+      {(Boolean(roles.strategy) || Boolean(roles.setup)) && (
+        <div className="border-t border-zinc-300 px-5 pt-3 sm:px-6 dark:border-white/[0.12]">
+          <MetricGate id="analyticsFilters" variant="inline" className="pb-4">
+            <div className="pb-4">
+              <AnalyticsFilters filters={filters} onChange={setFilters} options={options} hasStrategy={Boolean(roles.strategy)} hasSetup={Boolean(roles.setup)} />
+              {tab === 'compare' && filtersActive && (
+                <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-400">Filters apply here too. The date range above is replaced by the two periods below.</p>
+              )}
+            </div>
+          </MetricGate>
+        </div>
+      )}
 
       <div id="analysis-panel" role="tabpanel" aria-labelledby={`analysis-tab-${tab}`} className="border-t border-zinc-300 dark:border-white/[0.12]">
         <AnalyticsBoundary key={tab}>
