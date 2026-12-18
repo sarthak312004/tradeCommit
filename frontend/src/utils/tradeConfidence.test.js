@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { confidenceMood, normalizeConfidence } from './tradeConfidence.js'
+import { confidenceLevelIndex, confidenceMood, normalizeConfidence } from './tradeConfidence.js'
 
 test('confidence is an optional whole-number percentage from 0 to 100', () => {
   assert.equal(normalizeConfidence(null), null)
@@ -18,4 +18,6 @@ test('confidence moods follow the slider milestones', () => {
     ['🎲', '🧐', '🧠', '⚖️', '⚡', '🔥', '🚀', '💎']
   )
   assert.equal(confidenceMood(null).label, 'Feeling positive')
+  assert.equal(confidenceLevelIndex(62), 4)
+  assert.equal(confidenceLevelIndex(63), 5)
 })

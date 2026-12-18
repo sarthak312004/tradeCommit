@@ -15,7 +15,9 @@ export const normalizeConfidence = (value) => {
   return Number.isInteger(parsed) && parsed >= 0 && parsed <= 100 ? parsed : null
 }
 
-export const confidenceMood = (value) => {
+export const confidenceLevelIndex = (value) => {
   const confidence = normalizeConfidence(value)
-  return CONFIDENCE_MOODS.find(({ max }) => max >= (confidence ?? 50)) ?? CONFIDENCE_MOODS.at(-1)
+  return CONFIDENCE_MOODS.findIndex(({ max }) => max >= (confidence ?? 50))
 }
+
+export const confidenceMood = (value) => CONFIDENCE_MOODS[confidenceLevelIndex(value)] ?? CONFIDENCE_MOODS.at(-1)
