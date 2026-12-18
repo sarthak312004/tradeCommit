@@ -96,6 +96,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     date: typeof savedValues.date === 'string' ? savedValues.date : defaultDate
   })
   const draftClosedRef = useRef(false)
+  const hasEditsRef = useRef(false)
   const clientMutationIdRef = useRef(savedDraft?.clientMutationId ?? initialEntry?.clientMutationId ?? createClientMutationId())
   const [initialQuick] = useState(() => sanitizeQuick(savedDraft?.quick))
   const [initialTemplate] = useState(() => (typeof savedDraft?.template === 'string' ? getTemplate(savedDraft.template).id : BLANK_TEMPLATE_ID))
@@ -140,6 +141,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   }, [persistDraft])
 
   const handleQuickChange = (next) => {
+    hasEditsRef.current = true
     quickRef.current = next
     setQuick(next)
     persistDraft()
@@ -147,6 +149,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   }
 
   const handleTemplateChange = (id) => {
+    hasEditsRef.current = true
     templateRef.current = id
     setTemplateId(id)
     persistDraft()
@@ -158,6 +161,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   // Quick -> full editor: what was typed becomes formatted text at the top of the editor, then the fields reset
   const openFullEditor = () => {
     if (modeRef.current === 'full') return // already there: re-seeding would reset the live editor
+    hasEditsRef.current = true
     const compiled = buildQuickPlanHtml(quickRef.current)
     const seed = `${compiled}${editorDraftRef.current}`
     editorDraftRef.current = seed
@@ -177,6 +181,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   const openQuickPlan = () => {
     if (modeRef.current === 'quick') return
     if (htmlHasText(editorDraftRef.current)) return
+    hasEditsRef.current = true
     editorDraftRef.current = ''
     modeRef.current = 'quick'
     setSeedHtml('')
@@ -187,8 +192,10 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
   }
 
   const handleClose = () => {
-    persistDraft(getValues())
-    void flushAutosave()
+    if (hasEditsRef.current) {
+      persistDraft(getValues())
+      void flushAutosave()
+    }
     draftClosedRef.current = true
     onClose()
   }
@@ -252,6 +259,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     const unsubscribe = subscribe({
       formState: { values: true },
       callback: ({ values }) => {
+        hasEditsRef.current = true
         latestFormValuesRef.current = values
         clearTimeout(saveTimer)
         saveTimer = setTimeout(() => persistDraft(values), 200)
@@ -263,15 +271,6 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
       unsubscribe()
     }
   }, [persistDraft, readOnly, scheduleAutosave, subscribe])
-
-  useEffect(() => {
-    const savedSignature = JSON.stringify([
-      typeof savedValues.title === 'string' ? savedValues.title.trim() : initialEntry?.title ?? '',
-      typeof savedValues.date === 'string' ? savedValues.date : defaultDate,
-      initialContent
-    ])
-    if (savedDraft && savedSignature !== lastSavedSignatureRef.current && savedValues.title?.trim() && !readOnly) scheduleAutosave()
-  }, [defaultDate, initialContent, initialEntry?.title, readOnly, savedDraft, savedValues.date, savedValues.title, scheduleAutosave])
 
   const handleDelete = async () => {
     setSubmitError('')
@@ -445,6 +444,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
           onUploadImage={onUploadImage}
           onChange={(html) => {
             if (draftClosedRef.current) return
+            hasEditsRef.current = true
             editorDraftRef.current = html
             contentTouchedRef.current = true
             setFullHasText(htmlHasText(html))

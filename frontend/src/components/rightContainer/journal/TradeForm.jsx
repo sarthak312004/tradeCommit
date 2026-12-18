@@ -557,17 +557,22 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
     if (closeInProgressRef.current) return
     closeInProgressRef.current = true
     setIsClosing(true)
-    writeFormDraft(draftKey, {
-      values: getValues(),
-      analysis: analysisDraftRef.current,
-      clientMutationId: clientMutationIdRef.current
-    })
+    const hasEdits = revisionRef.current > 0
+    if (hasEdits) {
+      writeFormDraft(draftKey, {
+        values: getValues(),
+        analysis: analysisDraftRef.current,
+        clientMutationId: clientMutationIdRef.current
+      })
+    }
     void (async () => {
-      const saved = await flushAutosave()
-      if (!saved) {
-        closeInProgressRef.current = false
-        setIsClosing(false)
-        return
+      if (hasEdits) {
+        const saved = await flushAutosave()
+        if (!saved) {
+          closeInProgressRef.current = false
+          setIsClosing(false)
+          return
+        }
       }
       slideOut()
       closeTimerRef.current = setTimeout(() => {
@@ -696,10 +701,6 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
       unsubscribe()
     }
   }, [draftKey, draftReady, getValues, scheduleAutosave, subscribe])
-
-  useEffect(() => {
-    if (draftReady && savedDraft && String(getValues('symbol') ?? '').trim()) scheduleAutosave()
-  }, [draftReady, getValues, savedDraft, scheduleAutosave])
 
   useFormShortcuts({ formRef, onEscape: requestClose, canClose: true, canSubmit: false })
 

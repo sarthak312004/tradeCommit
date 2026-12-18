@@ -48,6 +48,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   const editorDraftRef = useRef(initialContent)
   const latestTitleRef = useRef(initialTitle)
   const draftClosedRef = useRef(false)
+  const hasEditsRef = useRef(false)
   const clientMutationIdRef = useRef(savedDraft?.clientMutationId ?? initialEntry?.clientMutationId ?? createClientMutationId())
   const [initialQuick] = useState(() => sanitizeWeekly(savedDraft?.quick))
   const [initialSections] = useState(() => {
@@ -93,6 +94,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     const unsubscribe = subscribe({
       formState: { values: true },
       callback: ({ values }) => {
+        hasEditsRef.current = true
         latestTitleRef.current = values.title
         clearTimeout(saveTimer)
         saveTimer = setTimeout(() => persistDraft(values.title), 200)
@@ -108,6 +110,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   }, [persistDraft, subscribe])
 
   const handleQuickChange = (next) => {
+    hasEditsRef.current = true
     quickRef.current = next
     setQuick(next)
     persistDraft()
@@ -115,6 +118,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   }
 
   const handleSectionsChange = (next) => {
+    hasEditsRef.current = true
     sectionsRef.current = next
     setSections(next)
     persistDraft()
@@ -123,6 +127,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
 
   const openFullEditor = () => {
     if (modeRef.current === 'full') return
+    hasEditsRef.current = true
     const seed = appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current)
     editorDraftRef.current = seed
     if (hasWeeklyContent(quickRef.current, sectionsRef.current)) contentTouchedRef.current = true
@@ -142,6 +147,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   const openQuickPlan = () => {
     if (modeRef.current === 'quick') return
     if (htmlHasText(editorDraftRef.current)) return
+    hasEditsRef.current = true
     editorDraftRef.current = ''
     modeRef.current = 'quick'
     setSeedHtml('')
@@ -151,8 +157,10 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   }
 
   const handleClose = () => {
-    persistDraft(getValues().title)
-    void flushAutosave()
+    if (hasEditsRef.current) {
+      persistDraft(getValues().title)
+      void flushAutosave()
+    }
     draftClosedRef.current = true
     onClose()
   }
@@ -219,11 +227,6 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
     })
     return unsubscribe
   }, [readOnly, scheduleAutosave, subscribe])
-
-  useEffect(() => {
-    const savedSignature = JSON.stringify([initialTitle.trim(), weekStart, initialContent])
-    if (savedDraft && initialTitle.trim() && savedSignature !== lastSavedSignatureRef.current && !readOnly) scheduleAutosave()
-  }, [initialContent, initialTitle, readOnly, savedDraft, scheduleAutosave, weekStart])
 
   const handleDelete = async () => {
     setSubmitError('')
@@ -364,6 +367,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
           onUploadImage={onUploadImage}
           onChange={(html) => {
             if (draftClosedRef.current) return
+            hasEditsRef.current = true
             editorDraftRef.current = html
             contentTouchedRef.current = true
             setFullHasText(htmlHasText(html))
