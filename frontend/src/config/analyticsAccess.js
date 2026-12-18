@@ -8,7 +8,8 @@
  * This file only keeps what the UI needs to draw a locked section: the metric ids with a human label, and which ids
  * make up each analysis tab. Calculation (utils/tradeMetrics.js, utils/tradeBreakdowns.js) knows nothing about access.
  *
- * Analytics are computed in the browser, so this is a soft gate (it shapes the UI, it does not protect the data).
+ * Analytics are computed in the browser, so metric and date-window limits shape the UI but do not protect the
+ * underlying trade data.
  * ------------------------------------------------------------------ */
 
 // metric id -> label shown in locked-section previews. Every id must also exist in the backend's METRIC_TIERS

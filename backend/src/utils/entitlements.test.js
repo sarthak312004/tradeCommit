@@ -34,6 +34,11 @@ test("a user with no billing fields is on the free plan", () => {
   assert.deepEqual(limitsOf(getEntitlements(user, NOW)), freeLimits());
 });
 
+test("Free analytics is limited to 30 days and Pro analytics has no date limit", () => {
+  assert.equal(getEntitlements({}, NOW).analyticsDays, 30);
+  assert.equal(getEntitlements({ planAccessUntil: at(DAY) }, NOW).analyticsDays, null);
+});
+
 test("an active subscription is pro until planAccessUntil and through the renewal grace window", () => {
   const user = { planStatus: "active", planInterval: "monthly", planAccessUntil: at(10 * DAY) };
   assert.equal(getEffectivePlan(user, NOW), "pro");

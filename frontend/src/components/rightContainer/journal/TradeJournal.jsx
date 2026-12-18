@@ -12,7 +12,7 @@ import { useMentorProgress } from '../../../hooks/useMentorProgress'
 import { useProfile } from '../../../hooks/useProfile'
 import { GUIDE_CHANGE_EVENT, getGuideState, isGuideFinished } from '../../../utils/onboardingGuide'
 import { CalendarNudge, EmptyWorkspace, FirstTradeCard } from '../../onboarding/GetStarted'
-import { ALL_TIME, describeRangeInline, isRangeActive } from '../../../utils/dateRange'
+import { ALL_TIME, describeRangeInline, isRangeActive, limitDateRange } from '../../../utils/dateRange'
 import { filterTradesByDate, sortTradesNewestFirst, toDateKey } from '../../../utils/tradeAnalytics'
 import { DEFAULT_CURRENCY } from '../../../utils/currencies'
 import { evaluateDay, hasGuardrails } from '../../../utils/guardrails'
@@ -251,6 +251,15 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
     [allTrades, range, guardrailDate]
   )
   const visibleCompletedTrades = useMemo(() => filterTradesByDate(completedTrades, range), [completedTrades, range])
+  const analyticsDays = profile?.entitlements?.analyticsDays
+  const analyticsRange = useMemo(
+    () => limitDateRange(range, analyticsDays),
+    [analyticsDays, range]
+  )
+  const analysisTrades = useMemo(
+    () => filterTradesByDate(completedTrades, analyticsRange),
+    [analyticsRange, completedTrades]
+  )
 
   // new trades start with the journal's default properties, plus any extras from the most recent trade
   const journalContext = journal?.context
@@ -559,7 +568,11 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
 
           {view === 'trades' && <TradeViewToggle value={tradeLayout} onChange={setTradeLayout} />}
 
-          <DateRangeFilter range={range} onChange={setRange} />
+          <DateRangeFilter
+            range={view === 'analysis' ? analyticsRange : range}
+            onChange={setRange}
+            maxDays={view === 'analysis' ? analyticsDays : null}
+          />
 
           <button
             type="button"
@@ -809,7 +822,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
           onPlanToday={handlePlanToday}
           onOpenContext={handleOpenContext}
         />
-      ) : visibleTrades.length === 0 ? (
+      ) : view !== 'analysis' && visibleTrades.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-400/60 bg-white/50 p-10 text-center dark:border-white/[0.14] dark:bg-transparent">
           <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">{guardrailDate ? `No trades on ${guardrailDayLabel}.` : `No trades in ${describeRangeInline(range)}.`}</p>
           <button
@@ -820,18 +833,22 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
             Clear filter
           </button>
         </div>
-      ) : view === 'analysis' && visibleCompletedTrades.length === 0 ? (
+      ) : view === 'analysis' && analysisTrades.length === 0 ? (
         <div className="rounded-lg border border-dashed border-zinc-400/60 bg-white/50 p-10 text-center dark:border-white/[0.14] dark:bg-transparent">
-          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">Fill in quantity and entry price on a trade draft to include it in analysis.</p>
+          <p className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
+            {Number.isInteger(analyticsDays)
+              ? `No completed trades in the last ${analyticsDays} days. Free analysis only includes recent trades.`
+              : 'Fill in quantity and entry price on a trade draft to include it in analysis.'}
+          </p>
         </div>
       ) : view === 'analysis' ? (
         <Suspense fallback={<AnalysisLoading />}>
           <TradeAnalysis
-            trades={visibleCompletedTrades}
-            allTrades={completedTrades}
-            range={range}
+            trades={analysisTrades}
+            allTrades={analysisTrades}
+            range={analyticsRange}
             currency={currency}
-            rangeLabel={isFiltered ? describeRangeInline(range) : null}
+            rangeLabel={isRangeActive(analyticsRange) ? describeRangeInline(analyticsRange) : null}
             mode={journal.mode}
           />
         </Suspense>

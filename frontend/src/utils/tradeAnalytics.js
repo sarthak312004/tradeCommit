@@ -1,5 +1,5 @@
-import { DEFAULT_CURRENCY, localeForCurrency } from './currencies'
-import { toDateKey } from './tradeMetrics'
+import { DEFAULT_CURRENCY, localeForCurrency } from './currencies.js'
+import { toDateKey } from './tradeMetrics.js'
 
 /* ------------------------------------------------------------------
  * Trade analytics helpers.
@@ -18,7 +18,7 @@ export {
   sampleLevel,
   toDateKey,
   MIN_RELIABLE_SAMPLE
-} from './tradeMetrics'
+} from './tradeMetrics.js'
 
 /** Keeps trades whose date falls inside [from, to] (both inclusive, both optional). */
 export const filterTradesByDate = (trades, { from = '', to = '' } = {}) => {

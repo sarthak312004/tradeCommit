@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '../config/planFeatures.js'
+import { FREE_PLAN_EXCLUDED_FEATURES, FREE_PLAN_FEATURES, PRO_PLAN_FEATURES } from '../config/planFeatures.js'
 import { lockedFeatureBullets } from './planFeatures.js'
 
 const limited = {
-  maxJournals: 1, maxPlanners: 1, analytics: 'basic', aiWeeklyPer7Days: 1, aiRangeReviews: false, aiHistory: false,
+  maxJournals: 1, maxPlanners: 1, analytics: 'basic', analyticsDays: 30, aiWeeklyPer7Days: 1, aiRangeReviews: false, aiHistory: false,
   aiCarryForward: true, exportDays: 30, importMaxPerCommit: 50, deepMode: true, metricAccess: {}
 }
 const unlimited = {
-  maxJournals: null, maxPlanners: null, analytics: 'full', aiWeeklyPer7Days: 3, aiRangeReviews: true, aiHistory: true,
+  maxJournals: null, maxPlanners: null, analytics: 'full', analyticsDays: null, aiWeeklyPer7Days: 3, aiRangeReviews: true, aiHistory: true,
   aiCarryForward: true, exportDays: null, importMaxPerCommit: null, deepMode: true, metricAccess: {}
 }
 const text = (entitlements) => lockedFeatureBullets(entitlements).map((bullet) => bullet.text)
@@ -23,6 +23,7 @@ test('bullets print the limits from the entitlements', () => {
   assert.ok(lines.includes('AI mentor reviews for any date range'))
   assert.ok(lines.includes('AI review history'))
   assert.ok(lines.includes('Every analytics tab, metric and filter'))
+  assert.ok(lines.includes('Analysis beyond the last 30 days'))
 })
 
 test('Free and Pro both include unlimited daily and weekly plans without planner bullets', () => {
@@ -32,6 +33,12 @@ test('Free and Pro both include unlimited daily and weekly plans without planner
   for (const features of [FREE_PLAN_FEATURES, PRO_PLAN_FEATURES]) {
     assert.ok(!features.some((feature) => /planner/i.test(feature)))
   }
+})
+
+test('Free analytics is limited to 30 days while Pro includes full analysis history', () => {
+  assert.ok(FREE_PLAN_FEATURES.some((feature) => /last 30 days/i.test(feature)))
+  assert.ok(FREE_PLAN_EXCLUDED_FEATURES.some((feature) => /beyond the last 30 days/i.test(feature)))
+  assert.ok(PRO_PLAN_FEATURES.includes('Full analysis history'))
 })
 
 test('changing an entitlement changes the bullet; nothing is a fixed number', () => {

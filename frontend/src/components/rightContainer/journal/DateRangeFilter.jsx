@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { controlActive, controlNeutral } from '../../common/controlStyles'
-import { ALL_TIME, RANGE_PRESETS, describeRange, isRangeActive, rangeFromPreset } from '../../../utils/dateRange'
+import { ALL_TIME, RANGE_PRESETS, describeRange, isRangeActive, limitDateRange, rangeFromPreset } from '../../../utils/dateRange'
 
 const dateInputClass =
   'h-8 w-full rounded-md border border-zinc-300 bg-transparent px-2 text-xs text-zinc-800 outline-none transition-colors [color-scheme:light] focus:border-sky-500/60 focus:ring-1 focus:ring-sky-500/30 dark:border-white/[0.14] dark:text-zinc-100 dark:[color-scheme:dark]'
 
-function DateRangeFilter({ range, onChange }) {
+function DateRangeFilter({ range, onChange, maxDays = null }) {
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef(null)
   const active = isRangeActive(range)
+  const isLimited = Number.isInteger(maxDays) && maxDays > 0
+  const limitedWindow = isLimited ? limitDateRange(ALL_TIME, maxDays) : null
+  const presets = RANGE_PRESETS.filter((preset) => {
+    if (!isLimited) return true
+    if (preset.id === 'all') return false
+    const resolved = preset.resolve(new Date())
+    return resolved.from >= limitedWindow.from && resolved.to <= limitedWindow.to
+  })
+  const changeRange = (next) => onChange(isLimited ? limitDateRange(next, maxDays) : next)
 
   // close on outside click or Escape
   useEffect(() => {
@@ -30,7 +39,7 @@ function DateRangeFilter({ range, onChange }) {
   }, [isOpen])
 
   const selectPreset = (presetId) => {
-    onChange(rangeFromPreset(presetId))
+    changeRange(rangeFromPreset(presetId))
     setIsOpen(false)
   }
 
@@ -41,7 +50,7 @@ function DateRangeFilter({ range, onChange }) {
       if (field === 'from') next.to = value
       else next.from = value
     }
-    onChange(next)
+    changeRange(next)
   }
 
   return (
@@ -72,7 +81,7 @@ function DateRangeFilter({ range, onChange }) {
           className="absolute right-0 top-full z-30 mt-2 w-64 rounded-xl border border-zinc-300 bg-white p-1.5 shadow-xl dark:border-white/[0.14] dark:bg-panel-hi"
         >
           <ul>
-            {RANGE_PRESETS.map((preset) => {
+            {presets.map((preset) => {
               const selected = range.preset === preset.id
               return (
                 <li key={preset.id}>
@@ -102,23 +111,37 @@ function DateRangeFilter({ range, onChange }) {
             <div className="grid grid-cols-2 gap-2 px-1 pb-1">
               <label className="min-w-0">
                 <span className="sr-only">From</span>
-                <input type="date" value={range.from} max={range.to || undefined} onChange={(event) => changeCustom('from', event.target.value)} className={dateInputClass} />
+                <input
+                  type="date"
+                  value={range.from}
+                  min={isLimited ? limitedWindow.from : undefined}
+                  max={isLimited ? (range.to || limitedWindow.to) : (range.to || undefined)}
+                  onChange={(event) => changeCustom('from', event.target.value)}
+                  className={dateInputClass}
+                />
               </label>
               <label className="min-w-0">
                 <span className="sr-only">To</span>
-                <input type="date" value={range.to} min={range.from || undefined} onChange={(event) => changeCustom('to', event.target.value)} className={dateInputClass} />
+                <input
+                  type="date"
+                  value={range.to}
+                  min={range.from || (isLimited ? limitedWindow.from : undefined)}
+                  max={isLimited ? limitedWindow.to : undefined}
+                  onChange={(event) => changeCustom('to', event.target.value)}
+                  className={dateInputClass}
+                />
               </label>
             </div>
             {active && (
               <button
                 type="button"
                 onClick={() => {
-                  onChange(ALL_TIME)
+                  changeRange(isLimited ? rangeFromPreset('30d') : ALL_TIME)
                   setIsOpen(false)
                 }}
                 className="mt-1 w-full cursor-pointer rounded-md px-2.5 py-1.5 text-left text-xs text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-300 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
               >
-                Clear filter
+                {isLimited ? `Reset to last ${maxDays} days` : 'Clear filter'}
               </button>
             )}
           </div>

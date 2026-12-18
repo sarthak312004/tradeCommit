@@ -341,6 +341,11 @@ function TradeAnalysis({ trades, allTrades, range, currency, rangeLabel, mode })
             {modeLabel ? `, ${modeLabel.toLowerCase()}` : ''}
             {filterLabel ? `, filtered to ${filterLabel}` : ''}
           </p>
+          {ready && Number.isInteger(entitlements.analyticsDays) && (
+            <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+              Free analysis is limited to the last {entitlements.analyticsDays} days.
+            </p>
+          )}
         </div>
 
         <div

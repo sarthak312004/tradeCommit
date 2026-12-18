@@ -12,6 +12,7 @@ export const lockedFeatureBullets = (entitlements) => {
 
   if (Number.isInteger(entitlements.maxJournals)) add('maxJournals', `More than ${plural(entitlements.maxJournals, 'journal', 'journals')}`)
   if (entitlements.analytics === 'basic') add('analytics', 'Every analytics tab, metric and filter')
+  if (Number.isInteger(entitlements.analyticsDays)) add('analyticsDays', `Analysis beyond the last ${plural(entitlements.analyticsDays, 'day', 'days')}`)
   if (entitlements.aiRangeReviews === false) add('aiRangeReviews', 'AI mentor reviews for any date range')
   if (entitlements.aiHistory === false) add('aiHistory', 'AI review history')
   if (Number.isInteger(entitlements.aiWeeklyPer7Days)) {

@@ -34,10 +34,13 @@ test('displayRegion with no argument reads the environment without throwing', ()
   assert.ok(['IN', 'INTL'].includes(displayRegion()))
 })
 
-test('savingsPercent: about 24% international and about 17% India, from PRICES', () => {
-  assert.equal(PRICES.yearly.usd, 119)
-  assert.equal(savingsPercent('usd'), 24) // 1 - 119 / (12.99 * 12) = 23.7%
-  assert.equal(savingsPercent('inr'), 17) // 1 - 4999 / (499 * 12) = 16.5%
+test('savingsPercent: about 35% international and about 33% India, from PRICES', () => {
+  assert.equal(PRICES.monthly.usd, 4.99)
+  assert.equal(PRICES.monthly.inr, 249)
+  assert.equal(PRICES.yearly.usd, 39)
+  assert.equal(PRICES.yearly.inr, 1999)
+  assert.equal(savingsPercent('usd'), 35)
+  assert.equal(savingsPercent('inr'), 33)
 })
 
 test('savingsPercent follows whatever prices it is given, and never goes negative', () => {
@@ -49,38 +52,39 @@ test('savingsPercent follows whatever prices it is given, and never goes negativ
 })
 
 test('yearlyPerMonth is the yearly price over twelve months', () => {
-  assert.ok(Math.abs(yearlyPerMonth('usd') - 119 / 12) < 1e-9)
-  assert.ok(Math.abs(yearlyPerMonth('inr') - 4999 / 12) < 1e-9)
+  assert.ok(Math.abs(yearlyPerMonth('usd') - 39 / 12) < 1e-9)
+  assert.ok(Math.abs(yearlyPerMonth('inr') - 1999 / 12) < 1e-9)
 })
 
 test('formatPrice keeps cents only when there are some', () => {
-  assert.equal(formatPrice(12.99, 'usd'), '$12.99')
-  assert.equal(formatPrice(119, 'usd'), '$119')
-  assert.equal(formatPrice(119 / 12, 'usd'), '$9.92')
-  assert.match(formatPrice(4999, 'inr'), /^₹\s?4,999$/)
-  assert.match(formatPrice(499, 'inr'), /^₹\s?499$/)
-  assert.match(formatPrice(4999 / 12, 'inr'), /^₹\s?417$/)
+  assert.equal(formatPrice(4.99, 'usd'), '$4.99')
+  assert.equal(formatPrice(39, 'usd'), '$39')
+  assert.equal(formatPrice(39 / 12, 'usd'), '$3.25')
+  assert.match(formatPrice(1999, 'inr'), /^₹\s?1,999$/)
+  assert.match(formatPrice(249, 'inr'), /^₹\s?249$/)
+  assert.match(formatPrice(1999 / 12, 'inr'), /^₹\s?167$/)
 })
 
 test('pricingView: the detected region leads, the other region is secondary', () => {
   const india = pricingView('yearly', 'IN')
   assert.equal(india.primary.currency, 'inr')
   assert.equal(india.secondary.currency, 'usd')
-  assert.equal(india.primary.amount, 4999)
-  assert.equal(india.secondary.amount, 119)
-  assert.equal(india.savingsPercent, 17)
+  assert.equal(india.primary.amount, 1999)
+  assert.equal(india.secondary.amount, 39)
+  assert.equal(india.savingsPercent, 33)
   assert.equal(india.secondary.regionLabel, 'International')
 
   const intl = pricingView('yearly', 'INTL')
   assert.equal(intl.primary.currency, 'usd')
   assert.equal(intl.secondary.currency, 'inr')
-  assert.equal(intl.savingsPercent, 24)
+  assert.equal(intl.savingsPercent, 35)
   assert.equal(intl.secondary.regionLabel, 'India')
 })
 
 test('pricingView: monthly has no per-month line, yearly does; an unknown region means international', () => {
   assert.equal(pricingView('monthly', 'INTL').primary.perMonthText, null)
-  assert.equal(pricingView('monthly', 'INTL').primary.text, '$12.99')
-  assert.equal(pricingView('yearly', 'INTL').primary.perMonthText, '$9.92')
+  assert.equal(pricingView('monthly', 'INTL').primary.text, '$4.99')
+  assert.equal(pricingView('yearly', 'INTL').primary.text, '$39')
+  assert.equal(pricingView('yearly', 'INTL').primary.perMonthText, '$3.25')
   assert.equal(pricingView('monthly', 'ZZ').primary.currency, 'usd')
 })

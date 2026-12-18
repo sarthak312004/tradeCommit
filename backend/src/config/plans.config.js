@@ -11,6 +11,7 @@
  *       numbers   -> the limit, `null` means unlimited
  *       booleans  -> `true` allows the feature, `false` blocks it
  *       analytics -> 'basic' | 'full'
+ *       analyticsDays -> maximum analytics history in days, `null` means unlimited
  *     Example: let Free users keep 2 journals -> PLANS.free.maxJournals = 2.
  *   - An analytics metric: change its tier in METRIC_TIERS ('free' | 'pro'). The id must match the one in
  *     frontend/src/config/analyticsAccess.js (a test checks that every id there is listed here).
@@ -26,6 +27,7 @@ export const PLANS = {
     maxJournals: 1,
     maxPlanners: 1,
     analytics: "basic",
+    analyticsDays: 30,
     aiWeeklyPer7Days: 1,
     aiRangeReviews: false,
     aiHistory: false,
@@ -39,6 +41,7 @@ export const PLANS = {
     maxJournals: null,
     maxPlanners: null,
     analytics: "full",
+    analyticsDays: null,
     aiWeeklyPer7Days: 3,
     aiRangeReviews: true,
     aiHistory: true,

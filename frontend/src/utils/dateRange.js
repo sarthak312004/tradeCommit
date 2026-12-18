@@ -1,4 +1,4 @@
-import { dateKeyFromDate, formatDateKey } from './tradeAnalytics'
+import { dateKeyFromDate, formatDateKey } from './tradeAnalytics.js'
 
 /* Date-range presets for the trade journal filter. All keys are local YYYY-MM-DD. */
 
@@ -34,6 +34,26 @@ export const isRangeActive = (range) => Boolean(range.from || range.to)
 export const rangeFromPreset = (presetId, now = new Date()) => {
   const preset = RANGE_PRESETS.find((item) => item.id === presetId) ?? RANGE_PRESETS[0]
   return { preset: preset.id, ...preset.resolve(now) }
+}
+
+/** Restricts a range to the most recent `maxDays`, inclusive. */
+export const limitDateRange = (range, maxDays, now = new Date()) => {
+  if (!Number.isInteger(maxDays) || maxDays < 1) return range
+
+  const earliest = dateKeyFromDate(addDays(now, 1 - maxDays))
+  const latest = dateKeyFromDate(now)
+  const from = range.from ? (range.from < earliest ? earliest : range.from) : earliest
+  const to = range.to ? (range.to > latest ? latest : range.to) : latest
+  const isOutsideWindow = from > to
+  const boundedFrom = isOutsideWindow ? earliest : from
+  const boundedTo = isOutsideWindow ? latest : to
+
+  const matchingPreset = RANGE_PRESETS.find((preset) => {
+    if (preset.id === 'all') return false
+    const resolved = preset.resolve(now)
+    return resolved.from === boundedFrom && resolved.to === boundedTo
+  })
+  return { preset: matchingPreset?.id ?? 'custom', from: boundedFrom, to: boundedTo }
 }
 
 /** Short label for the filter button and sub-headings. */

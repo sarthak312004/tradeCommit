@@ -10,8 +10,8 @@
  * ------------------------------------------------------------------ */
 
 export const PRICES = {
-  monthly: { usd: 12.99, inr: 499 },
-  yearly: { usd: 119, inr: 4999 },
+  monthly: { usd: 4.99, inr: 249 },
+  yearly: { usd: 39, inr: 1999 },
 }
 
 export const REGION_IN = 'IN'
@@ -59,7 +59,7 @@ export const savingsPercent = (currency, prices = PRICES) => {
 /** What a yearly plan costs per month, for display ("about $9.92 a month"). */
 export const yearlyPerMonth = (currency, prices = PRICES) => prices.yearly[currency] / 12
 
-/** "$12.99", "$119", "₹4,999". Whole dollar amounts drop the decimals. */
+/** "$4.99", "$39", "₹1,999". Whole dollar amounts drop the decimals. */
 export const formatPrice = (amount, currency) => {
   const isInr = currency === 'inr'
   return new Intl.NumberFormat(isInr ? 'en-IN' : 'en-US', {
