@@ -230,6 +230,7 @@ export const buildPdf = (data) =>
         `Entry ${trade.entryPrice ?? "-"}`,
         `Exit ${trade.exitPrice ?? "-"}`,
         `Stop ${trade.stopLoss ?? "-"}`,
+        `Confidence ${trade.confidence === null ? "-" : `${trade.confidence}%`}`,
         trade.rMultiple === null ? null : `${trade.rMultiple}R`,
       ].filter(Boolean).join("   |   ");
       doc.font("Helvetica").fontSize(9).fillColor(PDF.muted).text(meta, left, doc.y, { width });

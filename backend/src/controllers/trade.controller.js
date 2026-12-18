@@ -28,6 +28,7 @@ const serializeTrade = (trade) => {
     quantity,
     qty: quantity,
     direction,
+    confidence: trade.confidence ?? null,
     side: direction,
     entry: entryPrice,
     entryPrice,
@@ -71,6 +72,7 @@ export const parseTradePayload = (body) => {
   const stopLoss = fullBody.stopLoss ?? "";
   const analysis = typeof fullBody.analysis === "string" ? fullBody.analysis : "";
   const isDraft = fullBody.isDraft === true;
+  const hasConfidence = Object.prototype.hasOwnProperty.call(fullBody, "confidence");
   const clientMutationId = fullBody.clientMutationId;
   const imagesFromBody = Array.isArray(fullBody.images) ? fullBody.images : [];
   const extractedImages = Array.from(new Set(imageUrlsFromHtml(analysis)
@@ -92,6 +94,17 @@ export const parseTradePayload = (body) => {
   }
   if (!["long", "short"].includes(direction)) {
     throw new ApiError(400, "Direction must be long or short");
+  }
+  let confidence = null;
+  const rawConfidence = typeof fullBody.confidence === "string" ? fullBody.confidence.trim() : fullBody.confidence;
+  if (hasConfidence && rawConfidence !== null && rawConfidence !== "") {
+    if (typeof fullBody.confidence !== "number" && typeof fullBody.confidence !== "string") {
+      throw new ApiError(400, "Confidence must be a whole number between 0 and 100");
+    }
+    confidence = Number(rawConfidence);
+    if (!Number.isInteger(confidence) || confidence < 0 || confidence > 100) {
+      throw new ApiError(400, "Confidence must be a whole number between 0 and 100");
+    }
   }
   if (clientMutationId !== undefined && (
     typeof clientMutationId !== "string" ||
@@ -124,6 +137,7 @@ export const parseTradePayload = (body) => {
     assetName: assetName.trim(),
     quantity,
     direction,
+    ...(hasConfidence ? { confidence } : {}),
     entryPrice,
     exitPrice: parsedExitPrice,
     stopLoss: parsedStopLoss,

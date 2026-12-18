@@ -31,6 +31,16 @@ const tradeSchema = new mongoose.Schema(
       enum: ["long", "short"],
       required: [true, "Direction is required"],
     },
+    confidence: {
+      type: Number,
+      min: [0, "Confidence must be between 0 and 100"],
+      max: [100, "Confidence must be between 0 and 100"],
+      validate: {
+        validator: (value) => value === null || Number.isInteger(value),
+        message: "Confidence must be a whole number",
+      },
+      default: null,
+    },
     entryPrice: {
       type: Number,
       required: [true, "Entry price is required"],

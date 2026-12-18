@@ -18,6 +18,7 @@ import { createClientMutationId } from '../../../utils/clientMutationId'
 import { TrashIcon } from '../../../utils/Icons.jsx'
 import { hoverRevealClass, tagToneClass } from './tagStyles'
 import ShortcutHint from '../../common/ShortcutHint'
+import ConfidenceMeter from './ConfidenceMeter'
 
 // built when the form opens, in local time (UTC would show yesterday for Indian users before 5:30 am)
 const getDefaultValues = () => ({
@@ -29,6 +30,7 @@ const getDefaultValues = () => ({
   stopLoss: '',
   exit: '',
   direction: 'Long',
+  confidence: null,
   analysis: '',
   images: [],
   customFields: []
@@ -618,6 +620,7 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
       exit: normalizedExit,
       exitPrice: normalizedExit,
       stopLoss: normalizedStopLoss,
+      confidence: values.confidence === '' || values.confidence == null ? null : Number(values.confidence),
       side: values.direction,
       direction: values.direction,
       isDraft: !completeTrade,
@@ -842,6 +845,13 @@ function TradeForm({ journalId, journalName, currency = DEFAULT_CURRENCY, templa
                 </span>
               )}
             </div>
+            </div>
+
+            <div className="mt-4">
+              <ConfidenceMeter
+                value={live.confidence}
+                onChange={(confidence) => setValue('confidence', confidence, { shouldDirty: true, shouldTouch: true })}
+              />
             </div>
 
             {/* properties: two columns when the drawer is wide enough */}

@@ -1,4 +1,5 @@
 import { formatDateKey, formatMoney, formatR, getTradePnl, getTradeR, toDateKey, toneOf } from './tradeAnalytics'
+import { confidenceMood, normalizeConfidence } from './tradeConfidence'
 
 /* ------------------------------------------------------------------
  * What a trade chip can show in the panel that opens when you hover it (at most MAX_CARD_FIELDS).
@@ -45,6 +46,12 @@ const value = (text, tone = 'neutral') => ({ text, tone })
 // every built-in field: id, label, group (for the picker) and how to read it from a trade
 export const BUILT_IN_FIELDS = [
   { id: 'quantity', label: 'Quantity', group: 'Trade', get: (trade) => rawText(trade.quantity ?? trade.qty) },
+  { id: 'confidence', label: 'Confidence', group: 'Trade', get: (trade) => {
+    const confidence = normalizeConfidence(trade.confidence)
+    if (confidence === null) return null
+    const { emoji, label } = confidenceMood(confidence)
+    return value(`${emoji} ${confidence}% · ${label}`)
+  } },
   { id: 'entry', label: 'Entry price', group: 'Trade', get: (trade) => rawText(trade.entryPrice ?? trade.entry) },
   { id: 'exit', label: 'Exit price', group: 'Trade', get: (trade) => rawText(trade.exitPrice ?? trade.exit) },
   { id: 'stopLoss', label: 'Stop loss', group: 'Trade', get: (trade) => rawText(trade.stopLoss) },

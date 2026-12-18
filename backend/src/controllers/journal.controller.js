@@ -34,6 +34,7 @@ const serializeTrade = (trade) => {
     quantity,
     qty: quantity,
     direction,
+    confidence: trade.confidence ?? null,
     side: direction,
     entry: trade.entryPrice,
     entryPrice: trade.entryPrice,
