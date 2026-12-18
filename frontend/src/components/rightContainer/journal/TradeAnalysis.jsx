@@ -376,19 +376,23 @@ function TradeAnalysis({ trades, allTrades, range, currency, rangeLabel, mode })
 
       {/* Filters bar */}
       <div className="border-t border-zinc-300 px-5 pt-3 sm:px-6 dark:border-white/[0.12]">
-        {lowSample && (
-          <p className="mb-3 text-xs leading-snug text-sky-800 dark:text-sky-300">
-            Small sample: ratios like profit factor and expectancy swing a lot below {MIN_RELIABLE_SAMPLE} closed trades. Treat them as early signals.
-          </p>
-        )}
-        <MetricGate id="analyticsFilters" variant="inline" className="pb-4">
-          <div className="pb-4">
-            <AnalyticsFilters filters={filters} onChange={setFilters} options={options} hasStrategy={Boolean(roles.strategy)} hasSetup={Boolean(roles.setup)} />
-            {tab === 'compare' && filtersActive && (
-              <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-400">Filters apply here too. The date range above is replaced by the two periods below.</p>
-            )}
+        <div className={lowSample ? 'flex flex-wrap items-center justify-between gap-x-6 gap-y-2' : ''}>
+          {lowSample && (
+            <p className="min-w-[220px] text-xs leading-snug text-sky-800 dark:text-sky-300">
+              Small sample: ratios are less reliable below {MIN_RELIABLE_SAMPLE} closed trades.
+            </p>
+          )}
+          <div className={lowSample ? 'ml-auto min-w-[320px] flex-1' : ''}>
+            <MetricGate id="analyticsFilters" variant="inline" className="pb-4">
+              <div className="pb-4">
+                <AnalyticsFilters filters={filters} onChange={setFilters} options={options} hasStrategy={Boolean(roles.strategy)} hasSetup={Boolean(roles.setup)} alignRight={lowSample} />
+                {tab === 'compare' && filtersActive && (
+                  <p className="mt-2 text-[11px] text-zinc-600 dark:text-zinc-400">Filters apply here too. The date range above is replaced by the two periods below.</p>
+                )}
+              </div>
+            </MetricGate>
           </div>
-        </MetricGate>
+        </div>
       </div>
 
       <div id="analysis-panel" role="tabpanel" aria-labelledby={`analysis-tab-${tab}`} className="border-t border-zinc-300 dark:border-white/[0.12]">

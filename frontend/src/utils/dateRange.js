@@ -56,6 +56,13 @@ export const limitDateRange = (range, maxDays, now = new Date()) => {
   return { preset: matchingPreset?.id ?? 'custom', from: boundedFrom, to: boundedTo }
 }
 
+/** Whether a range starts before the most recent `maxDays`. */
+export const exceedsDateRangeLimit = (range, maxDays, now = new Date()) => {
+  if (!Number.isInteger(maxDays) || maxDays < 1) return false
+  const earliest = limitDateRange(ALL_TIME, maxDays, now).from
+  return !range.from || range.from < earliest || (range.to && range.to < earliest)
+}
+
 /** Short label for the filter button and sub-headings. */
 export const describeRange = (range) => {
   const preset = RANGE_PRESETS.find((item) => item.id === range.preset)

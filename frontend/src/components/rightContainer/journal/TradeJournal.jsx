@@ -13,6 +13,7 @@ import { useProfile } from '../../../hooks/useProfile'
 import { GUIDE_CHANGE_EVENT, getGuideState, isGuideFinished } from '../../../utils/onboardingGuide'
 import { CalendarNudge, EmptyWorkspace, FirstTradeCard } from '../../onboarding/GetStarted'
 import { ALL_TIME, describeRangeInline, isRangeActive, limitDateRange } from '../../../utils/dateRange'
+import { openUpgrade } from '../../../utils/upgrade'
 import { filterTradesByDate, sortTradesNewestFirst, toDateKey } from '../../../utils/tradeAnalytics'
 import { DEFAULT_CURRENCY } from '../../../utils/currencies'
 import { evaluateDay, hasGuardrails } from '../../../utils/guardrails'
@@ -117,6 +118,11 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
   // date picked on the calendar for a new trade (null = form opens on today)
   const [newTradeDate, setNewTradeDate] = useState(() => restoredTradeForm?.date ?? null)
   const [range, setRange] = useState(ALL_TIME)
+  const previousViewRef = useRef(view)
+  useEffect(() => {
+    if (previousViewRef.current === 'analysis' && view === 'trades') setRange(ALL_TIME)
+    previousViewRef.current = view
+  }, [view])
   const [isContextOpen, setIsContextOpen] = useState(() => readFormDraft(contextFormStateKey)?.open === true)
   const [planFormState, setPlanFormState] = useState(() => readFormDraft(planFormStateKey))
   const { entries: plans, isLoading: arePlansLoading, error: planError, addEntry, updateEntry, removeEntry, uploadImage } = useJournalPlans(demoConfig ? null : journal?.id)
@@ -572,6 +578,7 @@ function TradeJournal({ view = 'trades', journal, journals = [], onImportTrades,
             range={view === 'analysis' ? analyticsRange : range}
             onChange={setRange}
             maxDays={view === 'analysis' ? analyticsDays : null}
+            onLockedRangeAttempt={() => openUpgrade('analyticsDays')}
           />
 
           <button

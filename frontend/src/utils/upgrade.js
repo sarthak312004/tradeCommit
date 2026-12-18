@@ -13,6 +13,7 @@ const COPY = {
   aiHistory: ['AI review history', 'Browse and reopen every review the mentor has written for you.'],
   aiWeeklyPer7Days: ['More AI reviews', 'You have used the AI reviews your plan allows this week.'],
   exportDays: ['Full export range', 'Export your whole trade history, not just the most recent days.'],
+  analyticsDays: ['Full-range analytics', 'Analyze your complete trade history and unlock full-range metrics with Pro.'],
   import: ['Bigger imports', 'Import more trades at once.'],
   autoLogWebhook: ['Trade webhooks', 'Automatically log executed trades from your broker or charting platform.'],
   analytics: ['Full analytics', 'Unlock every analytics tab, metric and filter.']

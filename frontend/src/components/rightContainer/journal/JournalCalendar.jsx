@@ -495,12 +495,10 @@ function JournalCalendar({
         {Array.from({ length: days.length / 7 }, (_, weekIndex) => {
           const week = days.slice(weekIndex * 7, weekIndex * 7 + 7)
           const weekStart = week[0]?.key
-          const isCurrentWeek = weekStart === currentWeekStart
           return (
             <div
               key={weekStart}
-              data-current-week={isCurrentWeek || undefined}
-              className={`space-y-1 rounded-xl ${isCurrentWeek ? 'bg-sky-500/[0.035] ring-1 ring-sky-500/15 dark:bg-sky-400/[0.04] dark:ring-sky-400/20' : ''}`}
+              className="space-y-1"
             >
               <WeekPlans plans={weeklyPlansByDate.get(weekStart) ?? []} onOpenPlan={openPlan} tourPlanId={tourPlanId} />
               <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
