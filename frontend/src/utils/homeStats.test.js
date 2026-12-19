@@ -51,6 +51,7 @@ test('a missed day that has passed breaks the streak but not the best', () => {
   const streak = computeStreak(days, { today: TODAY })
   assert.equal(streak.current, 2)
   assert.equal(streak.best, 4)
+  assert.deepEqual(streak.previousStreaks, [{ from: '2026-12-01', to: '2026-12-04', days: 4 }])
 })
 
 test('yesterday missing means the streak is over, today alone starts a new one', () => {
@@ -79,7 +80,7 @@ test('weekend journaling is ignored in weekdays-only mode and counted otherwise'
 })
 
 test('empty and invalid input is safe, and future days are ignored', () => {
-  assert.deepEqual(computeStreak([], { today: TODAY }), { current: 0, best: 0, todayDone: false, todayCounts: true, total: 0, lastDay: null })
+  assert.deepEqual(computeStreak([], { today: TODAY }), { current: 0, best: 0, todayDone: false, todayCounts: true, total: 0, lastDay: null, previousStreaks: [] })
   assert.equal(computeStreak(['nope', null, '2027-01-01'], { today: TODAY }).total, 0)
 })
 

@@ -12,6 +12,33 @@ function BoltIcon(props) {
   )
 }
 
+const formatStreakDate = (key) => {
+  if (!key) return ''
+  const [year, month, day] = key.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+function StreakHistory({ streak }) {
+  const previous = (streak.previousStreaks ?? []).slice(0, 5)
+  return (
+    <div className="invisible absolute right-0 top-full z-50 mt-2 w-56 translate-y-1 rounded-xl border border-zinc-300 bg-white p-3 text-left shadow-[0_12px_30px_-12px_rgba(0,0,0,0.35)] opacity-0 transition duration-150 motion-reduce:transition-none group-hover/streak:visible group-hover/streak:translate-y-0 group-hover/streak:opacity-100 group-focus-within/streak:visible group-focus-within/streak:translate-y-0 group-focus-within/streak:opacity-100 dark:border-white/[0.12] dark:bg-panel dark:shadow-black/40">
+      <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">Previous streaks</p>
+      {previous.length > 0 ? (
+        <ul className="mt-2 space-y-1.5">
+          {previous.map((item) => (
+            <li key={`${item.from}-${item.to}`} className="flex items-center justify-between gap-3 text-xs">
+              <span className={mutedText}>{item.from === item.to ? formatStreakDate(item.from) : `${formatStreakDate(item.from)} – ${formatStreakDate(item.to)}`}</span>
+              <span className="font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">{plural(item.days, 'day')}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`mt-1.5 text-xs ${mutedText}`}>No previous streaks yet.</p>
+      )}
+    </div>
+  )
+}
+
 function HomeHeader({ greeting, name, dateLabel, streak, weekdaysOnly, onAddTrade, addDisabled, addTitle, openMobileNav }) {
   const streakNote = !streak.todayCounts
     ? 'Weekend: your streak is safe'
@@ -43,7 +70,7 @@ function HomeHeader({ greeting, name, dateLabel, streak, weekdaysOnly, onAddTrad
         </div>
       </div>
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <div className="flex items-center gap-2.5" title={weekdaysOnly ? 'Counting weekdays only' : 'Counting every day'}>
+        <div className="group/streak relative flex items-center gap-2.5" tabIndex={0} aria-label={`Current streak ${streak.current} days. Best streak ${streak.best} days`}>
           <span aria-hidden="true" className={`flex h-12 w-12 items-center justify-center rounded-full ${streak.todayDone ? 'bg-sky-500/20 text-sky-500' : 'bg-zinc-200 text-zinc-500 dark:bg-white/[0.07] dark:text-zinc-400'}`}>
             <BoltIcon className="h-5 w-5" />
           </span>
@@ -52,6 +79,7 @@ function HomeHeader({ greeting, name, dateLabel, streak, weekdaysOnly, onAddTrad
             <p className={`mt-1 text-xs ${mutedText}`}>{plural(streak.current, 'day').replace(/^\d+ /, '')} streak · best {streak.best}</p>
             <p className={`mt-0.5 text-[11px] ${mutedText}`}>{streakNote}</p>
           </div>
+          <StreakHistory streak={streak} />
         </div>
         <button
           type="button"

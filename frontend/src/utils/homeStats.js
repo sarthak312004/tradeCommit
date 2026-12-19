@@ -97,21 +97,29 @@ export const computeStreak = (dayKeys, { weekdaysOnly = false, today = todayKey(
   const days = new Set([...(dayKeys ?? [])].filter((key) => DAY_KEY.test(key ?? '') && key <= today && key >= earliest && counts(key)))
   const todayCounts = counts(today)
   const todayDone = days.has(today)
-  if (days.size === 0) return { current: 0, best: 0, todayDone: false, todayCounts, total: 0, lastDay: null }
+  if (days.size === 0) return { current: 0, best: 0, todayDone: false, todayCounts, total: 0, lastDay: null, previousStreaks: [] }
 
   const sorted = [...days].sort()
   let run = 0
   let best = 0
+  let runStart = null
+  let runEnd = null
+  const previousStreaks = []
   for (let key = sorted[0]; key <= today; key = shiftKey(key, 1)) {
     if (!counts(key)) continue
     if (days.has(key)) {
       run += 1
+      if (run === 1) runStart = key
+      runEnd = key
       if (run > best) best = run
     } else if (key !== today) {
+      if (run > 0) previousStreaks.push({ from: runStart, to: runEnd, days: run })
       run = 0 // a missed day; today is not over yet, so it only breaks the run once it has passed
+      runStart = null
+      runEnd = null
     }
   }
-  return { current: run, best, todayDone, todayCounts, total: days.size, lastDay: sorted[sorted.length - 1] }
+  return { current: run, best, todayDone, todayCounts, total: days.size, lastDay: sorted[sorted.length - 1], previousStreaks: previousStreaks.reverse() }
 }
 
 export const STREAK_MILESTONES = [3, 7, 14, 30, 60, 100, 180, 365]
