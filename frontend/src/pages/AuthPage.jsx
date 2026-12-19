@@ -606,8 +606,16 @@ export default function AuthPage() {
     setMessage(null)
     setAuthOpen(true)
   }
-  const finishLogin = () => { window.dispatchEvent(new Event("auth-state-changed")); navigate(REDIRECT_AFTER_LOGIN) }
-  const finishRegistration = () => { window.dispatchEvent(new Event("auth-state-changed")); navigate(REDIRECT_AFTER_LOGIN, { replace: true }) }
+  const finishLogin = () => {
+    try { window.sessionStorage.removeItem("tradecommit:session-started") } catch { /* continue */ }
+    window.dispatchEvent(new Event("auth-state-changed"))
+    navigate(REDIRECT_AFTER_LOGIN)
+  }
+  const finishRegistration = () => {
+    try { window.sessionStorage.removeItem("tradecommit:session-started") } catch { /* continue */ }
+    window.dispatchEvent(new Event("auth-state-changed"))
+    navigate(REDIRECT_AFTER_LOGIN, { replace: true })
+  }
 
   useEffect(() => {
     let cancelled = false

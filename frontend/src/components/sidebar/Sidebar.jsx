@@ -86,6 +86,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
     } catch {
       /* network failure: still leave the session view */
     } finally {
+      try { window.sessionStorage.removeItem("tradecommit:session-started") } catch { /* continue */ }
       window.dispatchEvent(new Event("auth-state-changed"))
       navigate("/auth", { replace: true })
     }

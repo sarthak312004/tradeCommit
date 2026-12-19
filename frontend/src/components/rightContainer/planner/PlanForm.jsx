@@ -210,7 +210,7 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
     : ''
   const lastSavedSignatureRef = useRef(initialSignature)
 
-  const savePlanSnapshot = useCallback(async () => {
+  const savePlanSnapshot = useCallback(async (force = false) => {
     if (readOnly) return
     const values = getValues()
     const title = typeof values.title === 'string' ? values.title.trim() : ''
@@ -240,15 +240,25 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
       prepare = draft.prepare
     }
     const signature = JSON.stringify([payload.title, payload.date, payload.content])
-    if (signature === lastSavedSignatureRef.current) return
-    editorRef.current?.markSubmitted()
-    const saved = await onSubmit(payload, prepare)
-    if (!saved?.id) throw new Error('Could not confirm the plan save. Your changes are still available to retry.')
-    lastSavedSignatureRef.current = signature
+    if (!force && signature === lastSavedSignatureRef.current) return
+    if (force) setIsSaving(true)
     setSubmitError('')
-    if (JSON.stringify([getValues().title?.trim() ?? '', getValues().date ?? defaultDate, isQuick ? buildQuickPlanHtml(quickRef.current) : editorDraftRef.current]) === signature) {
-      clearFormDraft(draftKey)
-      if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${saved.journalId}:${saved.id}`)
+    editorRef.current?.markSubmitted()
+    try {
+      const saved = await onSubmit(payload, prepare)
+      if (!saved?.id) throw new Error('Could not confirm the plan save. Your changes are still available to retry.')
+      lastSavedSignatureRef.current = signature
+      setSubmitError('')
+      if (JSON.stringify([getValues().title?.trim() ?? '', getValues().date ?? defaultDate, isQuick ? buildQuickPlanHtml(quickRef.current) : editorDraftRef.current]) === signature) {
+        clearFormDraft(draftKey)
+        if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${saved.journalId}:${saved.id}`)
+      }
+      return saved
+    } catch (error) {
+      setSubmitError(error?.message || 'Could not save the plan. Please try again.')
+      throw error
+    } finally {
+      if (force) setIsSaving(false)
     }
   }, [defaultDate, draftKey, getValues, isNewPlan, isQuick, onSubmit, readOnly])
 
@@ -335,6 +345,17 @@ function DailyPlanForm({ journalName, initialEntry = null, initialDate, draftKey
         <p role="status" aria-live="polite" className={`text-xs ${autosaveStatus === 'error' ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
           {autosaveStatus === 'error' ? 'Autosave failed' : autosaveLabel}
         </p>
+        {guideOverlayActive && (
+          <button
+            type="button"
+            data-tour="plan-save"
+            disabled={isBusy || !title?.trim()}
+            onClick={() => { void savePlanSnapshot(true) }}
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSaving ? 'Saving…' : 'Save plan'}
+          </button>
+        )}
         <ShortcutHint className="shrink-0" />
       </div>
     </>

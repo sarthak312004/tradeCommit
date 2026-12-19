@@ -238,6 +238,7 @@ export default function DemoFlywheel() {
     ))
     showToast({ message: 'Saved in demo', tone: 'success' })
     goToStep(DEMO_FLYWHEEL_STEP.AI_MENTOR)
+    return savedEntry
   }, [demoJournal.id, goToStep, planFormState])
 
   const handleSaveDemoContext = useCallback(async (nextContext, options) => {
@@ -272,7 +273,8 @@ export default function DemoFlywheel() {
     }
     if (stepId === DEMO_FLYWHEEL_STEP.PLANNER) {
       if (planFormState) {
-        stageElement?.querySelector('[data-tour="plan-save"]')?.click()
+        const saveButton = stageElement?.querySelector('[data-tour="plan-save"]') ?? document.querySelector('[data-tour="plan-save"]')
+        saveButton?.click()
       } else {
         const demoEntry = demoPlanEntries[0]
         openDemoPlanForm(demoEntry?.date ?? todayKeyStr, demoEntry ?? null)

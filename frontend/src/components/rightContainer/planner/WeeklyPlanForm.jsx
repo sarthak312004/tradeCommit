@@ -170,7 +170,7 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
   const lastSavedSignatureRef = useRef(initialEntry
     ? JSON.stringify([initialEntry.title, initialEntry.date, initialEntry.content ?? ''])
     : '')
-  const savePlanSnapshot = useCallback(async () => {
+  const savePlanSnapshot = useCallback(async (force = false) => {
     if (readOnly) return
     const title = typeof getValues().title === 'string' ? getValues().title.trim() : ''
     if (!title) return
@@ -200,19 +200,29 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
       prepare = draft.prepare
     }
     const signature = JSON.stringify([payload.title, payload.date, payload.content])
-    if (signature === lastSavedSignatureRef.current) return
-    editorRef.current?.markSubmitted()
-    const saved = await onSubmit(payload, prepare)
-    if (!saved?.id) throw new Error('Could not confirm the weekly plan save. Your changes are still available to retry.')
-    lastSavedSignatureRef.current = signature
+    if (!force && signature === lastSavedSignatureRef.current) return
+    if (force) setIsSaving(true)
     setSubmitError('')
-    const currentTitle = getValues().title?.trim() ?? ''
-    const currentContent = isQuick
-      ? appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current)
-      : editorDraftRef.current
-    if (JSON.stringify([currentTitle, weekStart, currentContent]) === signature) {
-      clearFormDraft(draftKey)
-      if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${journalId}:${saved.id}`)
+    editorRef.current?.markSubmitted()
+    try {
+      const saved = await onSubmit(payload, prepare)
+      if (!saved?.id) throw new Error('Could not confirm the weekly plan save. Your changes are still available to retry.')
+      lastSavedSignatureRef.current = signature
+      setSubmitError('')
+      const currentTitle = getValues().title?.trim() ?? ''
+      const currentContent = isQuick
+        ? appendWeeklyPlanHtml(editorDraftRef.current, quickRef.current, sectionsRef.current)
+        : editorDraftRef.current
+      if (JSON.stringify([currentTitle, weekStart, currentContent]) === signature) {
+        clearFormDraft(draftKey)
+        if (isNewPlan) clearFormDraft(`tradecommit:plan-form-draft:${journalId}:${saved.id}`)
+      }
+      return saved
+    } catch (error) {
+      setSubmitError(error?.message || 'Could not save the plan. Please try again.')
+      throw error
+    } finally {
+      if (force) setIsSaving(false)
     }
   }, [draftKey, getValues, initialEntry?.images, isNewPlan, isQuick, journalId, onSubmit, readOnly, weekStart])
   const { schedule: scheduleAutosave, flush: flushAutosave, status: autosaveStatus, error: autosaveError } = useDebouncedAutosave(savePlanSnapshot)
@@ -292,6 +302,17 @@ function WeeklyPlanForm({ journalName, journalId, initialEntry = null, initialDa
         <p role="status" aria-live="polite" className={`text-xs ${autosaveStatus === 'error' ? 'text-rose-700 dark:text-rose-300' : 'text-zinc-500 dark:text-zinc-400'}`}>
           {autosaveStatus === 'error' ? 'Autosave failed' : autosaveLabel}
         </p>
+        {guideOverlayActive && (
+          <button
+            type="button"
+            data-tour="plan-save"
+            disabled={isBusy || !title?.trim()}
+            onClick={() => { void savePlanSnapshot(true) }}
+            className="inline-flex h-8 items-center justify-center rounded-lg bg-sky-600 px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isSaving ? 'Saving…' : 'Save plan'}
+          </button>
+        )}
         <ShortcutHint className="shrink-0" />
       </div>
     </>

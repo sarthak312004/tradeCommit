@@ -59,6 +59,7 @@ function HomePage() {
 
   useEffect(() => () => setMainHeaderHost(null), [setMainHeaderHost])
 
+
   /* ----------------------------- scope, mode, range ---------------------------- */
   const scopeOptions = useMemo(() => buildScopeOptions(journals), [journals])
   const scopeId = validScope(prefs.scope, journals)
