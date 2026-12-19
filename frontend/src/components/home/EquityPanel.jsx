@@ -6,7 +6,7 @@ import { requestUpgrade } from '../../utils/upgradePrompt'
 import { formatDateKey, formatPercent, formatRatio, formatR } from '../../utils/tradeAnalytics'
 import { HOME_RANGES, rangeExceedsLimit, rangePhrase, resolveHomeRange } from '../../utils/homeStats'
 import { LockIcon } from '../../utils/Icons.jsx'
-import { MODE_LABEL, makeValueFormatter } from './homeFormat'
+import { friendlyName, MODE_LABEL, makeValueFormatter } from './homeFormat'
 import Select from './Select'
 import { card, inputClass, mutedText, segment, segmentWrap, subtleBtn } from './ui'
 
@@ -17,7 +17,7 @@ function StatCell({ label, value, tone = '', locked, onUnlock }) {
     <div className="min-w-0">
       <p className="text-xs text-zinc-600 dark:text-zinc-400">{label}</p>
       {locked ? (
-        <button type="button" onClick={onUnlock} className="mt-1.5 inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100">
+        <button type="button" onClick={onUnlock} title="Available on Pro" aria-label={`${label}: available on Pro`} className="mt-1.5 inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-sm font-medium text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-300">
           <LockIcon className="h-3.5 w-3.5" /> Pro
         </button>
       ) : (
@@ -54,7 +54,7 @@ function BalanceEditor({ journal, onSave }) {
   return (
     <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
       <label className="text-xs text-zinc-700 dark:text-zinc-300" htmlFor={`balance-${journal.id}`}>
-        {journal.name}
+        {friendlyName(journal.name)}
       </label>
       <input
         id={`balance-${journal.id}`}
@@ -95,11 +95,11 @@ function EquityPanel({
   const noteSkipped = mode === 'r' ? series.reduce((total, item) => total + (item.skipped ?? 0), 0) : 0
 
   return (
-    <section aria-label="Equity curve" className={`${card} p-4 sm:p-6`}>
+    <section aria-label="Equity curve" className={`${card} p-6`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {single ? (
-            <span className="text-sm font-medium text-zinc-800 dark:text-zinc-100">{scopeOptions[0]?.label ?? 'No journals'}</span>
+            <span className="text-sm font-medium text-zinc-800 dark:text-zinc-100">{friendlyName(scopeOptions[0]?.label) ?? 'No journals'}</span>
           ) : (
             <Select
               ariaLabel="Journal"
@@ -107,7 +107,7 @@ function EquityPanel({
               onChange={onScopeChange}
               options={scopeOptions.map((option, index) => ({
                 value: option.id,
-                label: option.label,
+                label: friendlyName(option.label),
                 meta: option.mode === 'backtest' && !option.id.startsWith('all-') ? 'Backtest' : undefined,
                 separatorBefore: index > 0 && scopeOptions[index - 1].id.startsWith('all-') && !option.id.startsWith('all-')
               }))}
@@ -157,7 +157,7 @@ function EquityPanel({
         {focus && focus.points.length > 0 ? (
           <>
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <p className={`text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl ${hidden ? 'text-zinc-500' : toneOf(focus.total)}`}>
+              <p title={`Equity: ${formatValue(focus.total, { signed: true })}`} className={`text-5xl font-semibold leading-none tracking-tight tabular-nums sm:text-6xl ${hidden ? 'text-zinc-500' : toneOf(focus.total)}`}>
                 {formatValue(focus.total, { signed: true })}
               </p>
               {!hidden && range.id !== '1w' && (
@@ -167,7 +167,7 @@ function EquityPanel({
               )}
             </div>
             <p className={`mt-2 text-sm ${mutedText}`}>
-              {multi ? `${focus.label} · each line is its own journal, nothing is combined` : focus.label}
+              {multi ? `${friendlyName(focus.label)} · Each journal is shown separately` : friendlyName(focus.label)}
               {' · '}
               {focus.firstKey ? `${formatDateKey(range.from || focus.firstKey)} – ${formatDateKey(focus.endKey)}` : ''}
             </p>
@@ -217,7 +217,7 @@ function EquityPanel({
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${isFocus ? 'text-zinc-900 dark:text-zinc-100' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'}`}
                 >
                   <span aria-hidden="true" className="h-0.5 w-4 rounded" style={{ background: seriesColor(index), ...(index >= 2 ? { background: `repeating-linear-gradient(90deg, ${seriesColor(index)} 0 4px, transparent 4px 7px)` } : {}) }} />
-                  <span className="max-w-[10rem] truncate">{item.label}</span>
+                  <span className="max-w-[10rem] truncate">{friendlyName(item.label)}</span>
                   <span className={`font-semibold tabular-nums ${hidden ? '' : toneOf(item.total)}`}>{formatValue(item.total, { signed: true })}</span>
                 </button>
               </li>

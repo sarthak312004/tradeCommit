@@ -8,7 +8,7 @@ const STEPS = [
 
 function HomeEmpty({ hasJournal, onCreateJournal, onAddTrade, readOnly }) {
   return (
-    <section aria-label="Get started" className={`${card} p-6 sm:p-10`}>
+    <section aria-label="Get started" className={`${card} p-6`}>
       <h2 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">{hasJournal ? 'Log your first trade' : 'Create your first journal'}</h2>
       <p className={`mt-2 max-w-xl text-sm ${mutedText}`}>
         {hasJournal ? 'Your home page turns into a dashboard as soon as you have a closed trade.' : 'Everything on this page is built from your journals. Start with one.'}

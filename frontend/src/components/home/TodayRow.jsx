@@ -1,7 +1,7 @@
 import { plural } from './homeFormat'
 import { mutedText } from './ui'
 
-const chip = 'inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500'
+const chip = 'inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs transition-colors duration-150 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500'
 const chipNeutral = `${chip} border-zinc-300 bg-white text-zinc-700 dark:border-white/[0.12] dark:bg-panel dark:text-zinc-200`
 const chipWarn = `${chip} border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300`
 const chipAction = `${chipNeutral} cursor-pointer hover:bg-zinc-50 dark:hover:bg-white/[0.06]`
@@ -10,7 +10,11 @@ function TodayRow({ planStatus, onOpenPlan, attention, mentor, deepModeOn, onTog
   const warnings = []
   if (attention.failedSaves > 0) warnings.push(`${plural(attention.failedSaves, 'trade')} not saved`)
   if (attention.openWithoutStop > 0) warnings.push(`${plural(attention.openWithoutStop, 'open trade')} without a valid stop`)
-  if (attention.readOnlyJournals > 0) warnings.push(`${plural(attention.readOnlyJournals, 'journal')} read-only`)
+  if (attention.readOnlyJournals > 0) warnings.push(
+    attention.readOnlyJournals === 1
+      ? '1 journal is read-only'
+      : `${attention.readOnlyJournals} journals are read-only`
+  )
 
   return (
     <section aria-label="Today" className="flex flex-wrap items-center gap-2">

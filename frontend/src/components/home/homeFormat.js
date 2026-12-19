@@ -26,4 +26,22 @@ export const makeValueFormatter = ({ mode, currency, hidden }) => (value, { sign
 
 export const MODE_LABEL = { native: 'Native', r: 'R', pct: '%' }
 
-export const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
+export const plural = (count, word, pluralWord) => `${count} ${count === 1 ? word : (pluralWord ?? `${word}s`)}`
+
+export const friendlyName = (name) =>
+  String(name ?? '')
+    .replace(/_/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+export const capitalizeName = (name) =>
+  String(name ?? '')
+    .trim()
+    .replace(/(^|[ -])([a-z])/g, (match) => match.toUpperCase())
+
+export const typeScale = {
+  display: 'text-3xl sm:text-4xl font-semibold leading-tight tracking-tight',
+  title: 'text-base font-semibold leading-6 tracking-tight',
+  body: 'text-sm leading-6',
+  caption: 'text-xs leading-5'
+}

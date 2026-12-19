@@ -1,5 +1,5 @@
 import { PlusIcon } from '../../utils/Icons.jsx'
-import { plural } from './homeFormat'
+import { capitalizeName, plural, typeScale } from './homeFormat'
 import { mutedText } from './ui'
 import ProfileMenu from '../profile/ProfileMenu'
 import { MenuIcon } from '../../utils/Icons.jsx'
@@ -64,19 +64,19 @@ function HomeHeader({ greeting, name, dateLabel, streak, weekdaysOnly, onAddTrad
         )}
         <div className="min-w-0">
           <p className={`text-xs font-medium ${mutedText}`}>{dateLabel}</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-900 sm:text-4xl dark:text-zinc-50">
-            {greeting}{name ? `, ${name}` : ''}.
+          <h1 className={`mt-1 text-zinc-900 dark:text-zinc-50 ${typeScale.display}`}>
+            {greeting}{name ? `, ${capitalizeName(name)}` : ''}.
           </h1>
         </div>
       </div>
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <div className="group/streak relative flex items-center gap-2.5" tabIndex={0} aria-label={`Current streak ${streak.current} days. Best streak ${streak.best} days`}>
+        <div className="group/streak relative flex items-center gap-2.5" tabIndex={0} aria-label={`Current streak ${plural(streak.current, 'day')}. Best streak ${plural(streak.best, 'day')}`}>
           <span aria-hidden="true" className={`flex h-12 w-12 items-center justify-center rounded-full ${streak.todayDone ? 'bg-sky-500/20 text-sky-500' : 'bg-zinc-200 text-zinc-500 dark:bg-white/[0.07] dark:text-zinc-400'}`}>
             <BoltIcon className="h-5 w-5" />
           </span>
           <div>
             <p className="text-2xl font-semibold leading-none tabular-nums text-zinc-900 dark:text-zinc-50">{streak.current}</p>
-            <p className={`mt-1 text-xs ${mutedText}`}>{plural(streak.current, 'day').replace(/^\d+ /, '')} streak · best {streak.best}</p>
+            <p className={`mt-1 text-xs ${mutedText}`}>{plural(streak.current, 'day')} streak · best {plural(streak.best, 'day')}</p>
             <p className={`mt-0.5 text-[11px] ${mutedText}`}>{streakNote}</p>
           </div>
           <StreakHistory streak={streak} />

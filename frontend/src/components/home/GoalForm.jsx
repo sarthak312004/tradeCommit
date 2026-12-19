@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { GOAL_PERIODS, GOAL_REPEATS, GOAL_TYPES, METRIC_TYPE_KEYS, REPEAT_LABEL } from '../../utils/goals'
+import { friendlyName } from './homeFormat'
 import DatePicker from './DatePicker'
 import Select from './Select'
 import { inputClass, mutedText, primaryBtn, segment, segmentWrap, subtleBtn } from './ui'
@@ -10,8 +11,8 @@ const TYPE_HELP = {
   plans_written: 'Daily and weekly plans you write.',
   clean_days: 'Trading days where every guardrail held.',
   max_trades_per_day: 'Stay at or under this many trades on any day.',
-  win_rate: 'Needs 10 closed trades in the period before it counts.',
-  expectancy_r: 'Average R per trade. Needs 10 trades with a stop loss.',
+  win_rate: 'Unlocks after 10 closed trades in the period.',
+  expectancy_r: 'Unlocks after 10 closed trades with a stop loss.',
   net_r: 'Total R for the period. A negative number is a loss limit.',
   net_pnl: 'Total profit or loss in the journal’s currency. A negative number is a loss limit.'
 }
@@ -61,7 +62,7 @@ function GoalForm({ journals, initial, editing, today, onSubmit, onClose }) {
   const unit = type === 'net_pnl' ? chosenJournal?.currency ?? '' : TARGET_UNIT[type]
   const journalOptions = [
     ...(needsJournal ? [] : [{ value: '', label: 'All live journals' }]),
-    ...journals.map((journal) => ({ value: journal.id, label: journal.name, meta: journal.mode === 'backtest' ? 'Backtest' : undefined }))
+    ...journals.map((journal) => ({ value: journal.id, label: friendlyName(journal.name), meta: journal.mode === 'backtest' ? 'Backtest' : undefined }))
   ]
 
   const changeType = (next) => {

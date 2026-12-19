@@ -3,7 +3,7 @@ import { computeGoalProgress, daysLeftInPeriod, describeGoal, describeRepeat, fo
 import { formatMoney, formatR } from '../../utils/tradeAnalytics'
 import { CheckIcon, PlusIcon } from '../../utils/Icons.jsx'
 import { openUpgrade } from '../../utils/upgrade'
-import { MASK } from './homeFormat'
+import { MASK, typeScale } from './homeFormat'
 import GoalForm from './GoalForm'
 import { Confetti, RewardToast, Star } from './Reward'
 import { useReward } from './useReward'
@@ -84,7 +84,7 @@ function Tick({ goal, progress, title, busy, onTick }) {
       aria-pressed={done}
       disabled={busy || progress.ended}
       onClick={onTick}
-      className="group -ml-1 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
+      className="group -ml-1 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
     >
       <span className={`relative flex h-[22px] w-[22px] items-center justify-center rounded-full border transition-colors ${done ? 'border-sky-500 bg-sky-500 text-white' : 'border-zinc-400 group-hover:border-sky-500 dark:border-zinc-500'}`}>
         {partial && (
@@ -110,7 +110,7 @@ function RowMenu({ title, items }) {
 
   return (
     <div ref={ref} className="relative shrink-0">
-      <button type="button" aria-label={`Options for ${title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className="-mr-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 hover:bg-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-white/10">
+      <button type="button" aria-label={`Options for ${title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className="-mr-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors duration-150 hover:bg-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:bg-white/10">
         <span aria-hidden="true" className="text-base leading-none">⋯</span>
       </button>
       {open && (
@@ -328,11 +328,11 @@ function GoalsPanel({ goalsState, journals, plansByJournal, today, hidden, entit
   )
 
   return (
-    <section ref={sectionRef} aria-label="Goals" className={`${card} flex flex-col p-5 sm:p-6`}>
+    <section ref={sectionRef} aria-label="Goals" className={`${card} flex flex-col p-6`}>
       <div className="flex items-center gap-4">
         {active.length > 0 && <Ring ratio={summary.overall} />}
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Goals</h2>
+          <h2 className={`text-zinc-900 dark:text-zinc-100 ${typeScale.title}`}>Goals</h2>
           <p className={`mt-0.5 text-sm ${mutedText}`}>
             {active.length === 0 ? 'Add one small thing to work towards.' : `${summary.done} of ${summary.total} done`}
             {monthly && active.length > 0 ? ` · ${daysLeftInPeriod('month', today)} days left in ${periodName('month', today)}` : ''}

@@ -5,6 +5,7 @@ import { formatDateKey } from '../../utils/tradeAnalytics'
 import { ruleAdherence, savedTrades } from '../../utils/homeStats'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 import { card, mutedText, segment, segmentWrap, subtleBtn } from './ui'
+import { friendlyName, typeScale } from './homeFormat'
 
 // Same meaning and colors as the sidebar's Guardrails heatmap (components/sidebar/GuardrailsDrawer.jsx)
 const CELL = { green: 'bg-emerald-500', red: 'bg-rose-500', gray: 'bg-zinc-200 dark:bg-white/[0.08]' }
@@ -30,8 +31,8 @@ function ConsistencyCard({ journal, weekdaysOnly, onWeekdaysOnlyChange, onSetupG
 
   if (!journal || !heatmap) {
     return (
-      <section aria-label="Consistency" className={`${card} p-5 sm:p-6`}>
-        <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Consistency</h2>
+      <section aria-label="Consistency" className={`${card} p-6`}>
+        <h2 className={`text-zinc-900 dark:text-zinc-100 ${typeScale.title}`}>Consistency</h2>
         <p className={`mt-2 text-sm ${mutedText}`}>Create a journal to see how well you follow your rules.</p>
       </section>
     )
@@ -51,11 +52,11 @@ function ConsistencyCard({ journal, weekdaysOnly, onWeekdaysOnlyChange, onSetupG
   })
 
   return (
-    <section aria-label="Consistency" className={`${card} flex flex-col p-5 sm:p-6`}>
+    <section aria-label="Consistency" className={`${card} flex flex-col p-6`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Consistency</h2>
-          <p className={`mt-0.5 text-sm ${mutedText}`}>Days your guardrails held · last {weeks} weeks · {journal.name}</p>
+          <h2 className={`text-zinc-900 dark:text-zinc-100 ${typeScale.title}`}>Consistency</h2>
+          <p className={`mt-0.5 text-sm ${mutedText}`}>Days your guardrails held · last {weeks} weeks · {friendlyName(journal.name)}</p>
         </div>
         <div className="shrink-0 text-right">
           <p className="text-3xl font-semibold tracking-tight tabular-nums text-zinc-900 dark:text-zinc-100">{adherence === null ? '–' : formatPercent(adherence)}</p>
@@ -70,7 +71,7 @@ function ConsistencyCard({ journal, weekdaysOnly, onWeekdaysOnlyChange, onSetupG
               <span key={index} className="overflow-visible whitespace-nowrap">{label}</span>
             ))}
           </div>
-          <div role="group" aria-label="Guardrail heatmap" className="grid" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))`, gap: 3 }}>
+          <div role="img" aria-label={`Guardrail consistency heatmap for ${friendlyName(journal.name)} over the last ${weeks} weeks`} className="grid" style={{ gridTemplateColumns: `repeat(${weeks}, minmax(0, 1fr))`, gap: 3 }}>
             {columns.map((column) => (
               <div key={column[0].dateKey} className="grid gap-[3px]" style={{ gridTemplateRows: `repeat(${rows.length}, 1fr)` }}>
                 {rows.map((rowIndex) => {
@@ -81,6 +82,7 @@ function ConsistencyCard({ journal, weekdaysOnly, onWeekdaysOnlyChange, onSetupG
                     <span
                       key={cell.dateKey}
                       title={configured ? describeCell(cell) : `${formatDateKey(cell.dateKey, { withYear: true })}${cell.tradeCount ? `: ${cell.tradeCount} trades` : ''}`}
+                      aria-label={configured ? describeCell(cell) : `${formatDateKey(cell.dateKey, { withYear: true })}: no guardrails are set`}
                       className={`aspect-square min-h-[10px] rounded-[3px] ${CELL[status]}`}
                     />
                   )
@@ -103,7 +105,7 @@ function ConsistencyCard({ journal, weekdaysOnly, onWeekdaysOnlyChange, onSetupG
           </ul>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
-            <p className={`text-xs ${mutedText}`}>Grey means no guardrails are set yet.</p>
+            <p className={`text-xs ${mutedText}`}>No trades means guardrails are not set yet.</p>
             <button type="button" onClick={onSetupGuardrails} className={subtleBtn}>Set up Guardrails</button>
           </div>
         )}

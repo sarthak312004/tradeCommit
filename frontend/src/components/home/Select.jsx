@@ -143,7 +143,7 @@ function Select({ value, onChange, options, ariaLabel, id, variant = 'compact', 
                   onMouseEnter={() => setActive(index)}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(index)}
-                  className={`flex min-h-8 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm ${index === active ? 'bg-zinc-100 dark:bg-white/[0.07]' : ''} ${isSelected ? 'font-medium text-zinc-900 dark:text-zinc-50' : 'text-zinc-700 dark:text-zinc-300'}`}
+                  className={`flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-sm transition-colors duration-150 ${index === active ? 'bg-zinc-100 dark:bg-white/[0.07]' : ''} ${isSelected ? 'font-medium text-zinc-900 dark:text-zinc-50' : 'text-zinc-700 dark:text-zinc-300'}`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate">{option.label}</span>
