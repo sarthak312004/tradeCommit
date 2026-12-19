@@ -60,6 +60,7 @@ import { marketRouter } from './routes/market.routes.js'
 import { progressRouter } from './routes/progress.routes.js'
 import { importRouter } from './routes/import.routes.js'
 import { billingRouter } from './routes/billing.routes.js'
+import { goalRouter } from './routes/goal.routes.js'
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20 })
 app.use("/api/v1/auth/login", authLimiter)
@@ -103,6 +104,7 @@ app.use("/api/v1/market", marketRouter)
 app.use("/api/v1/progress", progressRouter)
 app.use("/api/v1/imports", importRouter)
 app.use("/api/v1/billing", billingRouter)
+app.use("/api/v1/goals", goalRouter)
 
 // The journal webhook is authenticated by its high-entropy per-journal URL token, not a session cookie.
 const tradeWebhookLimiter = rateLimit({ windowMs: 60 * 1000, max: 120, message: "Too many webhook deliveries, please slow down" })

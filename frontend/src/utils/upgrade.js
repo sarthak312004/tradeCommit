@@ -6,6 +6,7 @@ export const openUpgrade = (feature) => window.dispatchEvent(new CustomEvent(PLA
 // What the modal says per blocked feature. No numbers here: limits are read from the user's entitlements by the caller.
 const COPY = {
   maxJournals: ['More journals', 'You have reached the journal limit of your plan. Upgrade to keep more journals.'],
+  maxActiveGoals: ['More goals', 'You have used the active goals your plan includes. Archive one or upgrade to set more.'],
   maxPlanners: ['More planners', 'You have reached the planner limit of your plan. Upgrade to keep more planners.'],
   readonly_journal: ['Read-only journal', 'This journal is read-only on the Free plan. Upgrade to edit or add trades.'],
   readonly_planner: ['Read-only planner', 'This planner is read-only on the Free plan. Upgrade to edit or add plans.'],

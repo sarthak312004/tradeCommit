@@ -4,6 +4,7 @@ import { PlanEntry } from "../models/planEntry.models.js";
 import { Trade } from "../models/trade.models.js";
 import { AiReview } from "../models/aiReview.models.js";
 import { AiRangeReview } from "../models/aiRangeReview.models.js";
+import { Goal } from "../models/goal.models.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -12,6 +13,7 @@ import { createWithinPlanLimit } from "../utils/planLimits.js";
 import { assertOwnedResourceWritable, getReadOnlyResourceIds } from "../utils/readOnlyResources.js";
 import { deleteImagesFromCloudinary } from "../utils/cloudinary.js";
 import { DEFAULT_CURRENCY, isValidCurrency, normalizeCurrency } from "../constants/currency.js";
+import { parseStartingBalance } from "../utils/startingBalance.js";
 import { applyContextToFields, parseCustomFields } from "../utils/customFields.js";
 import { htmlToPlainText, sanitizeRichText } from "../utils/richText.js";
 import {
@@ -96,6 +98,7 @@ const serializeJournal = (journal, readOnly = false) => ({
   description: journal.description ?? "",
   mode: journal.mode === "backtest" ? "backtest" : "live",
   currency: journal.currency ?? DEFAULT_CURRENCY,
+  startingBalance: Number.isFinite(journal.startingBalance) && journal.startingBalance > 0 ? journal.startingBalance : null,
   context: serializeContext(journal.context),
   guardrails: serializeGuardrails(journal.guardrails),
   autoLog: {
@@ -178,7 +181,7 @@ export const updateJournal = asyncHandler(async (req, res) => {
   if (!ownedJournal) throw new ApiError(404, "Journal not found");
   await assertOwnedResourceWritable({ user: req.user, Model: Journal, resource: ownedJournal, limitKey: "maxJournals", feature: "readonly_journal" });
 
-  const { journalName, name, context, mode, guardrails, applyToExistingTrades } = req.body ?? {};
+  const { journalName, name, context, mode, guardrails, startingBalance, applyToExistingTrades } = req.body ?? {};
   // true (default) = also update trades logged before; false = only trades created from now on
   if (applyToExistingTrades !== undefined && typeof applyToExistingTrades !== "boolean") {
     throw new ApiError(400, "applyToExistingTrades must be true or false");
@@ -209,6 +212,10 @@ export const updateJournal = asyncHandler(async (req, res) => {
   if (guardrails !== undefined) {
     const parsed = parseGuardrails(guardrails);
     update.guardrails = parsed ? { ...parsed, updatedAt: new Date() } : null;
+  }
+
+  if (startingBalance !== undefined) {
+    update.startingBalance = parseStartingBalance(startingBalance);
   }
 
   if (Object.keys(update).length === 0) {
@@ -266,6 +273,8 @@ export const deleteJournal = asyncHandler(async (req, res) => {
   await PlanEntry.deleteMany({ journal: journal._id, owner: req.user._id });
   await AiReview.deleteMany({ journal: journal._id, owner: req.user._id });
   await AiRangeReview.deleteMany({ journal: journal._id, owner: req.user._id });
+  // goals that measured this journal have nothing left to measure
+  await Goal.deleteMany({ journal: journal._id, owner: req.user._id });
   // planners connected to this journal stay, they just are not connected to anything anymore
   await Planner.updateMany({ linkedJournal: journal._id, owner: req.user._id }, { $set: { linkedJournal: null } });
   await Journal.deleteOne({ _id: journal._id, owner: req.user._id });

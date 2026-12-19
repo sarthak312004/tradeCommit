@@ -8,7 +8,7 @@ import { MenuIcon } from '../../utils/Icons.jsx'
 import { useDeepFocus } from '../../context/useDeepFocus'
 import MainOnboardingProgress from './MainOnboardingProgress'
 
-function TopBar({ label = 'Journal', title }) {
+function TopBar({ label = 'Journal', title, profileOnly = false }) {
   const { backdrop, chooseScene, clear, uploadImage } = useHeaderBackdrop()
   // on phones the sidebar is a slide-over menu, opened from the hamburger in this bar
   const { openMobileNav } = useOutletContext() ?? {}
@@ -20,6 +20,27 @@ function TopBar({ label = 'Journal', title }) {
   // a picture can be any colour: it gets a dark scrim and white text. Scenes are tuned for the theme's own text colours.
   const labelColor = hasImage ? 'text-white/80' : 'text-zinc-600 dark:text-zinc-400'
   const titleColor = hasImage ? 'text-white [text-shadow:0_1px_8px_rgba(0,0,0,0.45)]' : 'text-zinc-900 dark:text-zinc-50'
+
+  if (profileOnly) {
+    return (
+      <header className="relative z-30 flex h-12 shrink-0 items-center justify-between px-3 sm:px-6">
+        {openMobileNav && (
+          <button
+            type="button"
+            onClick={openMobileNav}
+            aria-label="Open menu"
+            title="Open menu"
+            className="-ml-1 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-800 transition-colors hover:bg-black/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-600 md:hidden dark:text-zinc-100 dark:hover:bg-white/10 dark:focus-visible:ring-sky-400"
+          >
+            <MenuIcon className="h-5 w-5" />
+          </button>
+        )}
+        <div className="ml-auto">
+          <ProfileMenu />
+        </div>
+      </header>
+    )
+  }
 
   return (
     <header

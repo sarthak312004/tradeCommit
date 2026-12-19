@@ -2,7 +2,7 @@ import { useContext, useEffect, useId, useMemo, useState, useSyncExternalStore }
 import { createPortal } from "react-dom"
 import { useLocation, useNavigate } from "react-router"
 import { journalContext } from "../../context/Context"
-import { buildHeatmap, hasGuardrails, RULE_LABEL } from "../../utils/guardrails"
+import { buildHeatmap, hasGuardrails, OPEN_GUARDRAILS_EVENT, RULE_LABEL } from "../../utils/guardrails"
 import { getGuardrailDateFilter, setGuardrailDateFilter, subscribeGuardrailDate } from "../../utils/guardrailDateFilter"
 import { ChevronDownIcon, ShieldIcon } from "../../utils/Icons.jsx"
 import { EASE, FADE_BASE, createCancelButton, createSubmitButton, createTextField, fade, focusRing, ghostBtn } from "./sidebarStyles"
@@ -374,7 +374,7 @@ function GuardrailsHeatmap({ journal, heatmap, onEdit, onPick }) {
 
 /* ---------------------------- chip + drawer ---------------------------- */
 
-function GuardrailsDrawer({ journal, isSidebarOpen, setIsSidebarOpen, isMobile = false, onMobileClose }) {
+function GuardrailsDrawer({ journal, isSidebarOpen, setIsSidebarOpen, isMobile = false, onMobileClose, onOpenChange }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [isOpen, setIsOpen] = useState(false)
@@ -392,14 +392,29 @@ function GuardrailsDrawer({ journal, isSidebarOpen, setIsSidebarOpen, isMobile =
   )
   const todayStatus = heatmap?.columns.flat().find((cell) => cell.dateKey === heatmap.todayKey)?.status ?? "gray"
 
+  // the Home page's "Set up Guardrails" prompt asks this drawer to open (after selecting the journal)
+  useEffect(() => {
+    const openFromHome = () => {
+      setIsSidebarOpen(true)
+      setIsOpen(true)
+    }
+    window.addEventListener(OPEN_GUARDRAILS_EVENT, openFromHome)
+    return () => window.removeEventListener(OPEN_GUARDRAILS_EVENT, openFromHome)
+  }, [setIsSidebarOpen])
+
   // a day filter belongs to the journal it was picked in
   useEffect(() => {
     setGuardrailDateFilter(null, null)
   }, [journal?.id])
 
+  const showDrawer = isSidebarOpen && isOpen
+  useEffect(() => {
+    onOpenChange?.(showDrawer)
+    return () => onOpenChange?.(false)
+  }, [showDrawer, onOpenChange])
+
   if (!journal) return null
 
-  const showDrawer = isSidebarOpen && isOpen
   const toggle = () => {
     if (!isSidebarOpen) {
       setIsSidebarOpen(true)

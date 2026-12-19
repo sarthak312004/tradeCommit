@@ -29,11 +29,12 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
   const { pathname } = useLocation()
 
   // which page is showing decides which section highlights its selected row
-  const activeJournalId = pathname === "/market-research" ? null : selectedJournal?.id ?? null
+  const activeJournalId = pathname === "/market-research" || pathname === "/home" ? null : selectedJournal?.id ?? null
 
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false)
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
+  const [isGuardrailsOpen, setIsGuardrailsOpen] = useState(false)
 
   // pops the feedback dialog up by itself once, after the user's first 10 trades
   const tradeCount = journals.reduce((total, journal) => total + (journal.trades ?? []).filter((trade) => !trade.isDraft).length, 0)
@@ -49,6 +50,10 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
   }, [isLogoutConfirmOpen, isLoggingOut])
 
   const toggleSidebar = () => (isMobile ? onMobileClose?.() : setIsSidebarOpen((prev) => !prev))
+  const openHome = () => {
+    navigate("/home")
+    if (isMobile) onMobileClose?.()
+  }
   const openMarketResearch = () => {
     navigate("/market-research")
     if (isMobile) onMobileClose?.()
@@ -107,12 +112,12 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
       className={
         isMobile
           ? // slides in with `left` (not a transform) so the dialogs rendered inside it keep covering the whole screen
-            `fixed inset-y-0 z-40 flex w-[260px] flex-col overflow-hidden border-r border-zinc-600/40 bg-sidebar transition-[left,visibility] duration-300 ${EASE} motion-reduce:transition-none dark:border-white/[0.10] dark:bg-side ${
+            `fixed inset-y-0 z-40 flex w-[260px] flex-col overflow-hidden border-r border-zinc-600/40 transition-[left,visibility,background-color] duration-300 ${isGuardrailsOpen ? "bg-zinc-300 dark:bg-[#111111]" : "bg-sidebar dark:bg-side"} ${EASE} motion-reduce:transition-none dark:border-white/[0.10] ${
               isMobileOpen ? "visible left-0 shadow-2xl" : "invisible -left-[264px]"
             }`
           : `${
               isSidebarOpen ? "w-[260px]" : "w-[56px]"
-            } relative flex shrink-0 flex-col overflow-hidden border-r border-zinc-600/40 bg-sidebar transition-[width] duration-300 ${EASE} will-change-[width] motion-reduce:transition-none dark:border-white/[0.10] dark:bg-side`
+            } relative flex shrink-0 flex-col overflow-hidden border-r border-zinc-600/40 transition-[width,background-color] duration-300 ${isGuardrailsOpen ? "bg-zinc-300 dark:bg-[#111111]" : "bg-sidebar dark:bg-side"} ${EASE} will-change-[width] motion-reduce:transition-none dark:border-white/[0.10]`
       }
     >
       {/* ------------------------------ Header ------------------------------ */}
@@ -145,6 +150,23 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
             {isMobile ? <CloseIcon className="h-4 w-4" /> : <ChevronsLeftIcon className="h-4 w-4" />}
           </button>
         </div>
+      </div>
+
+      {/* ------------------------------ Home ------------------------------ */}
+      <div className="shrink-0 px-2 pb-1">
+        <button
+          type="button"
+          onClick={openHome}
+          title={isSidebarOpen ? undefined : "Home"}
+          aria-label="Home"
+          aria-current={pathname === "/home" ? "page" : undefined}
+          className={`flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] ${isSidebarOpen ? "w-full" : "w-8"} ${ghostBtn} ${pathname === "/home" ? "bg-zinc-200/70 text-zinc-950 dark:bg-white/[0.08] dark:text-zinc-50" : ""}`}
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m3 11 9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" />
+          </svg>
+          <span className={`truncate ${FADE_BASE} ${fade(isSidebarOpen)}`}>Home</span>
+        </button>
       </div>
 
       {/* ------------------------------ Sections ------------------------------ */}
@@ -180,6 +202,7 @@ function Sidebar({ isSidebarOpen: isSidebarOpenProp, setIsSidebarOpen, isMobile 
         setIsSidebarOpen={setIsSidebarOpen}
         isMobile={isMobile}
         onMobileClose={onMobileClose}
+        onOpenChange={setIsGuardrailsOpen}
       />
 
       {/* ------------------------------ Footer ------------------------------ */}

@@ -5,6 +5,7 @@ import { JournalContextProvider } from './context/journalContextProvider.jsx'
 import Home from './Home.jsx'
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import MainJournal from './pages/MainJournal.jsx'
+import LazyHomePage from './pages/LazyHomePage.jsx'
 import AuthPage from './pages/AuthPage.jsx'
 import MarketResearchPage from './pages/MarketResearchPage.jsx'
 import OnboardingPage from './pages/OnboardingPage.jsx'
@@ -53,6 +54,10 @@ const router = createBrowserRouter([
       {
         path:'',
         element:<MainJournal/>
+      },
+      {
+        path:'home',
+        element:<LazyHomePage/>
       },
       {
         path:'calendar',

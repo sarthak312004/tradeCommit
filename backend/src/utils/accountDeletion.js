@@ -5,6 +5,7 @@ import { BillingEvent } from "../models/billingEvent.models.js";
 import { BugReport } from "../models/bugReport.models.js";
 import { EmailVerification } from "../models/emailVerification.models.js";
 import { Feedback } from "../models/feedback.models.js";
+import { Goal } from "../models/goal.models.js";
 import { Journal } from "../models/journal.models.js";
 import { MentorProgress } from "../models/mentorProgress.models.js";
 import { PlanEntry } from "../models/planEntry.models.js";
@@ -15,7 +16,7 @@ import { deleteImagesFromCloudinary } from "./cloudinary.js";
 import { headerBackdropFolder } from "../constants/headerBackdrop.js";
 
 export const ownedDeletionFilters = (userId, email) => ({
-  owner: { trades: { owner: userId }, planEntries: { owner: userId }, aiReviews: { owner: userId }, aiRangeReviews: { owner: userId }, aiUsage: { owner: userId }, mentorProgress: { owner: userId }, journals: { owner: userId }, planners: { owner: userId } },
+  owner: { trades: { owner: userId }, planEntries: { owner: userId }, aiReviews: { owner: userId }, aiRangeReviews: { owner: userId }, aiUsage: { owner: userId }, mentorProgress: { owner: userId }, goals: { owner: userId }, journals: { owner: userId }, planners: { owner: userId } },
   user: { feedback: { user: userId }, bugReports: { user: userId } },
   userId: { billingEvents: { userId } },
   email: { emailVerifications: { email } },
@@ -85,6 +86,7 @@ export const deleteUserAccount = async (userId) => {
     await AiRangeReview.deleteMany(filters.owner.aiRangeReviews, options);
     await AiUsage.deleteMany(filters.owner.aiUsage, options);
     await MentorProgress.deleteMany(filters.owner.mentorProgress, options);
+    await Goal.deleteMany(filters.owner.goals, options);
     await Journal.deleteMany(filters.owner.journals, options);
     await Planner.deleteMany(filters.owner.planners, options);
     await Feedback.deleteMany(filters.user.feedback, options);

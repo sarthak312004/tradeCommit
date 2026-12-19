@@ -8,7 +8,7 @@
  * HOW TO MOVE A FEATURE BETWEEN PLANS
  *   - A limit or switch (journals, planners, AI reviews, export range, import size, Deep Mode ...):
  *     change that key's value inside PLANS.free and/or PLANS.pro below.
- *       numbers   -> the limit, `null` means unlimited
+ *       numbers   -> the limit, `null` means unlimited (maxActiveGoals: active home-page goals)
  *       booleans  -> `true` allows the feature, `false` blocks it
  *       analytics -> 'basic' | 'full'
  *       analyticsDays -> maximum analytics history in days, `null` means unlimited
@@ -26,6 +26,7 @@ export const PLANS = {
   free: {
     maxJournals: 1,
     maxPlanners: 1,
+    maxActiveGoals: 3,
     analytics: "basic",
     analyticsDays: 30,
     aiWeeklyPer7Days: 1,
@@ -40,6 +41,7 @@ export const PLANS = {
   pro: {
     maxJournals: null,
     maxPlanners: null,
+    maxActiveGoals: 20,
     analytics: "full",
     analyticsDays: null,
     aiWeeklyPer7Days: 3,

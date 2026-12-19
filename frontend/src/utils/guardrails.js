@@ -15,6 +15,9 @@
  * ------------------------------------------------------------------ */
 import { getTradePnl, getTradeRisk, dateKeyFromDate, toDateKey } from './tradeMetrics.js'
 
+// The Home page asks the sidebar's Guardrails drawer to open with this window event (after selecting the journal).
+export const OPEN_GUARDRAILS_EVENT = 'tradecommit:open-guardrails'
+
 export const RULE = { STOP_LOSS: 'stopLoss', DAILY_LOSS: 'dailyLoss', TRADE_COUNT: 'tradeCount', RISK: 'riskPerTrade' }
 
 export const RULE_LABEL = {

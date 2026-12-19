@@ -70,6 +70,9 @@ const journalSchema = new mongoose.Schema(
         message: "Unsupported currency code",
       },
     },
+    // Optional account size the trader started this journal with, in the journal's currency. Only used to show returns
+    // as a percentage on the Home page. Unlike `currency` it can be edited; null means "not set".
+    startingBalance: { type: Number, min: 0, default: null },
     context: {
       type: journalContextSchema,
       default: () => ({}),

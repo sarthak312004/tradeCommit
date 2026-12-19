@@ -122,6 +122,7 @@ const normalizeJournalForFrontend = (journal) => ({
     description: journal.description ?? "",
     mode: journal.mode === "backtest" ? "backtest" : "live",
     currency: journal.currency ?? DEFAULT_CURRENCY,
+    startingBalance: Number(journal.startingBalance) > 0 ? Number(journal.startingBalance) : null,
     context: normalizeContext(journal.context),
     guardrails: normalizeGuardrails(journal.guardrails),
     autoLog: normalizeAutoLog(journal.autoLog),
@@ -303,6 +304,20 @@ function JournalContextProvider({children}){
         const updated = normalizeJournalForFrontend(await readJson(response))
         setJournals((current) => current.map((journal) => journal.id === id ? { ...journal, mode: updated.mode } : journal))
         return updated.mode
+    }
+
+    // Optional account size used to show returns as a percentage on Home (null clears it). Only this one field of
+    // the journal changes in memory, so trades that are still being saved are left exactly as they are.
+    const updateJournalStartingBalance = async (id, startingBalance) => {
+        if (isPending(id)) throw new Error("This journal is still being created. Try again in a moment.")
+        const response = await fetch(`${API_BASE}/${id}`, {
+            method: "PATCH", credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ startingBalance })
+        })
+        const saved = normalizeJournalForFrontend(await readJson(response))
+        setJournals((current) => current.map((journal) => journal.id === id ? { ...journal, startingBalance: saved.startingBalance } : journal))
+        return saved.startingBalance
     }
 
     const updateJournal = async (id, name) => {
@@ -616,6 +631,7 @@ function JournalContextProvider({children}){
             createJournal,
             updateJournal,
             updateJournalMode,
+            updateJournalStartingBalance,
             updateJournalContext,
             updateJournalGuardrails,
             updateJournalAutoLogState,

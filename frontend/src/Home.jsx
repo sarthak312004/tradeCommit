@@ -140,7 +140,7 @@ function Home() {
           setOpenFormSection={setOpenFormSection}
         />
 
-        <main className="tc-ambient flex min-h-0 flex-1 flex-col overflow-hidden">
+        <main className="tc-ambient relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <Outlet context={{ isSidebarOpen, openCreateForm, openMobileNav }} />
         </main>
       </div>
